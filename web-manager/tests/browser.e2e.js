@@ -259,6 +259,17 @@ try {
   await page.locator('#modal').waitFor({state:'hidden'});
   await page.getByText('U-14, U-16',{exact:true}).waitFor({timeout:5000});
   await page.locator('#roster-squad').selectOption('U-16');
+  await page.locator('[data-action="edit-players"][data-id=""]').click();
+  await page.locator('#f-team_id').selectOption(home.id);
+  assert.equal(await page.locator('#f-position').inputValue(),'');
+  assert.equal(await page.locator('#f-position').evaluate(el=>el.required),false);
+  assert.equal(await page.locator('#squad-checks input:checked').count(),0);
+  await page.locator('#modal [data-action="close"]').click();
+  await page.locator('tr').filter({hasText:'Striker'}).locator('button').click();
+  assert.equal(await page.locator('#squad-checks input:checked').count(),2);
+  await page.locator('#f-position').selectOption('ST');
+  await page.locator('#modal button[type="submit"]').click();
+  await page.locator('tbody').getByText('ST',{exact:true}).waitFor();
   assert.equal(await page.locator('tbody tr').count(),1);
   assert.match(await page.locator('tbody').textContent(),/U-14, U-16/);
   await assert.rejects(db.query("update fm_teams set squads=array['U-14'] where id=$1",[home.id]),/SQUAD_IN_USE/);

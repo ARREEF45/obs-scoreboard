@@ -342,8 +342,8 @@ function modal(title, body, onSave) {
 }
 const input = (name, label, value = "", type = "text", extra = "") =>
   `<label for="f-${name}">${label}</label><input id="f-${name}" name="${name}" type="${type}" value="${escape(value)}" ${extra}>`;
-const select = (name, label, rows, value = "", blank = "เลือก…") =>
-  `<label for="f-${name}">${label}</label><select id="f-${name}" name="${name}" required>${options(rows, value, blank)}</select>`;
+const select = (name, label, rows, value = "", blank = "เลือก…", required = true) =>
+  `<label for="f-${name}">${label}</label><select id="f-${name}" name="${name}" ${required ? "required" : ""}>${options(rows, value, blank)}</select>`;
 async function publicLogo(blob) {
   const image=await createImageBitmap(blob);
   try {const canvas=document.createElement('canvas');const scale=Math.min(1,256/Math.max(image.width,image.height));canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/webp',0.85);}finally{image.close();}
@@ -409,10 +409,12 @@ function edit(tableName, id) {
       select(
         "position",
         "ตำแหน่ง",
-        ["GK", "RB", "CB", "LB", "DM", "CM", "AM", "RW", "LW", "ST"].map(
+        [...new Set(["GK", "RB", "CB", "LB", "DM", "CM", "AM", "RW", "LW", "ST", r.position].filter(Boolean))].map(
           (x) => ({ id: x, name: x }),
         ),
-        r.position || "CM",
+        r.position || "",
+        "ยังไม่ระบุ",
+        false,
       ) +
       `<label><input name="active" type="checkbox" ${r.active !== false ? "checked" : ""}> ใช้งาน</label><p class="form-help">นักเตะที่มีประวัติการแข่งขันแล้วควรพักใช้งานแทนการเปลี่ยนทีม เพื่อรักษาสถิติเดิม</p>`;
   if (tableName === "competitions")
@@ -527,7 +529,7 @@ function edit(tableName, id) {
   if(tableName==='players'){
     const picker=$('#f-team_id');
     const draw=()=>{
-      const chosen=old?(picker.value===r.team_id?r.squads||[]:[]):[rosterSquad];
+      const chosen=old && picker.value===r.team_id ? r.squads||[] : [];
       const names=team(picker.value)?.squads||[];
       $('#squad-checks').innerHTML=names.length?'<fieldset><legend>ชุดนักเตะ · เลือกได้หลายชุด</legend>'+names.map(n=>'<label><input type="checkbox" name="squads" value="'+escape(n)+'" '+(chosen.includes(n)?'checked':'')+'> '+escape(n)+'</label>').join('')+'</fieldset>':'<p>เลือกทีมก่อน หรือเพิ่มชุดที่หน้าแก้ไขทีม</p>';
     };
