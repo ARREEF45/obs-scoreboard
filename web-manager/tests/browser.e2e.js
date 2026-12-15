@@ -388,6 +388,18 @@ try {
   await page.waitForFunction(()=>!document.querySelector('[data-action="refresh"]').disabled);
   await page.locator('#mobile-menu-toggle').click();
   await page.locator('[data-action="nav"][data-id="matches"]').click();
+  const groupCup=(await db.query("insert into fm_competitions(name,format,group_count) values('Group Cup','groups',1) returning id")).rows[0];
+  await db.query('insert into fm_entries(competition_id,team_id) select $1,id from fm_teams',[groupCup.id]);
+  await page.locator('[data-action="refresh"]').click();
+  await page.locator('#competition-filter').selectOption(groupCup.id);
+  await page.locator('[data-action="schedule"]').click();
+  assert.match(await page.locator('#schedule-preview').textContent(),/กลุ่ม 1/);
+  await page.locator('#f-group_style').selectOption('letters');
+  assert.match(await page.locator('#schedule-preview').textContent(),/กลุ่ม A/);
+  await page.locator('#f-start').fill('2026-11-01T18:00');
+  await page.locator('#modal button[type="submit"]').click();
+  await page.locator('#modal').waitFor({state:'hidden'});
+  assert.deepEqual((await db.query('select distinct group_name from fm_matches where competition_id=$1',[groupCup.id])).rows,[{group_name:'A'}]);
   await page.locator('#competition-filter').selectOption(province.id);
   await page.locator('[data-action="schedule"]').click();
   assert.equal(await page.locator('#schedule-preview p').count(),2);
@@ -420,7 +432,7 @@ try {
   await page.locator('#f-confirm_name').fill('IFC LEAGUE');
   await page.locator('#modal button[type="submit"]').click();
   await page.locator('#modal').waitFor({state:'hidden'});
-  await page.waitForFunction(()=>document.querySelectorAll('[data-action="copy-season"]').length===2);
+  await deleting.waitFor({state:'detached'});
   assert.equal((await db.query('select * from fm_matches where competition_id=$1',[province.id])).rows.length,0);
   assert.equal((await db.query("select * from fm_competitions where name='Province A' and season='2570'")).rows.length,1);
   assert.equal((await db.query('select * from fm_teams')).rows.length,3);
