@@ -52,7 +52,9 @@ export function groupTables(c, teams, matches, events) {
     ...new Set(
       matches.filter((m) => m.stage === "group").map((m) => m.group_name),
     ),
-  ].sort();
+  ].sort((a,b) => /^[A-Z]+$/.test(a) && /^[A-Z]+$/.test(b)
+    ? a.length - b.length || a.localeCompare(b)
+    : a.localeCompare(b,'en',{numeric:true}));
   return groups.map((name) => {
     const games = matches.filter(
       (m) => m.stage === "group" && m.group_name === name,
