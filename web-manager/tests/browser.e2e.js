@@ -22,6 +22,7 @@ await db.exec(fs.readFileSync('supabase/migrations/007_delete_competition.sql','
 await db.exec(fs.readFileSync('supabase/migrations/008_competition_logos.sql','utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/009_qualification_standings.sql','utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/010_competition_members.sql','utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/011_team_squads.sql','utf8'));
 await db.exec(`set role authenticated;set request.jwt.claim.sub='${owner}'`);
 const seeded = await db.query(
   "insert into fm_teams(name) values('Bangkok FC'),('South United') returning *",
@@ -251,6 +252,16 @@ try {
   await page.getByLabel("รหัสผ่าน").fill("test-password");
   await page.getByRole("button", { name: "เข้าสู่ระบบ", exact: true }).click();
   await page.getByRole("heading", { name: "ภาพรวม", exact: true }).waitFor();
+  await page.locator('[data-action="nav"][data-id="players"]').click();
+  await page.locator('tr').filter({hasText:'Striker'}).locator('button').click();
+  for(const squad of ['U-14','U-16'])await page.locator('#squad-checks input[value="'+squad+'"]').check();
+  await page.locator('#modal button[type="submit"]').click();
+  await page.locator('#modal').waitFor({state:'hidden'});
+  await page.getByText('U-14, U-16',{exact:true}).waitFor({timeout:5000});
+  await page.locator('#roster-squad').selectOption('U-16');
+  assert.equal(await page.locator('tbody tr').count(),1);
+  assert.match(await page.locator('tbody').textContent(),/U-14, U-16/);
+  await assert.rejects(db.query("update fm_teams set squads=array['U-14'] where id=$1",[home.id]),/SQUAD_IN_USE/);
   await page
     .getByRole("button", { name: "โปรแกรมการแข่งขัน", exact: true })
     .click();
@@ -259,7 +270,10 @@ try {
     .getByRole("button", { name: "ตัวจริง / ตัวสำรอง", exact: true })
     .click();
   await page.getByRole("button", { name: "จัดผู้เล่นนัดนี้" }).first().click();
-  const lineup = page.locator("#modal select");
+  await page.locator('#lineup-squad').selectOption('U-14');
+  assert.equal(await page.locator('.lineup-row:visible').count(),1);
+  await page.locator('#lineup-squad').selectOption('');
+  const lineup = page.locator("#modal .lineup-row select");
   await lineup.nth(0).selectOption("starter");
   await lineup.nth(1).selectOption("starter");
   await page
