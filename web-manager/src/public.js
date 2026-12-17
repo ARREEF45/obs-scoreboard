@@ -1,4 +1,5 @@
 import {publicSection} from './public-sections.js';
+let metric='';
 import './style.css';
 import './public.css';
 import {icon,competitionCrest} from './ui.js';
@@ -34,7 +35,7 @@ function render(){
  document.querySelector('#public-title').textContent=data.competition.name;
  document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('primary',b.dataset.tab===tab));
  if(tab==='matches')root.innerHTML=fixturesHTML(data,fixtureFilters);
- if(['standings','teams','stats'].includes(tab))root.innerHTML='<section class="fixture-board sports-section">'+publicSection(data,tab,fixtureFilters.group,clubId,crest,table)+'</section>';
+ if(['standings','teams','stats'].includes(tab))root.innerHTML='<section class="fixture-board sports-section">'+publicSection(data,tab,fixtureFilters.group,clubId,crest,table,metric)+'</section>';
  if(tab==='detail'){
    const m=data.matches.find(m=>m.id===selectedMatch);if(!m){tab='matches';render();return;}const s=score(m,data.events);
    root.innerHTML=`<article class="panel"><button data-tab="matches">กลับโปรแกรม</button><h2>${escape(team(m.home_id)?.name)} ${s.home} : ${s.away} ${escape(team(m.away_id)?.name)}</h2><p>${escape(statusLabels[m.status])} · ${date(m.kickoff)} · ${escape(m.venue)}</p><p data-clock="${escape(m.id)}"></p>${broadcastEventsHTML(m,data.teams)}<h3>เหตุการณ์ที่บันทึกบนเว็บ</h3>${data.events.filter(e=>e.match_id===m.id).map(e=>`<p>${e.minute}${e.added?'+'+e.added:''}′ ${escape(kindLabels[e.kind])} · ${escape(player(e.player_id)?.name||team(e.team_id)?.name)}${e.assist_id?' · แอสซิสต์ '+escape(player(e.assist_id)?.name):''}</p>`).join('')||'<p>ยังไม่มีรายละเอียดเหตุการณ์</p>'}<div class="cards">${[m.home_id,m.away_id].map(id=>`<section><h3>${escape(team(id)?.name)}</h3>${table(['เบอร์','นักเตะ','รายชื่อ'],data.lineups.filter(l=>l.match_id===m.id&&l.team_id===id).map(l=>[escape(player(l.player_id)?.number),escape(player(l.player_id)?.name),l.role==='starter'?'ตัวจริง':'ตัวสำรอง']))}</section>`).join('')}</div></article>`;
@@ -55,7 +56,14 @@ async function load(reset=false){
  }catch(e){if(token!==generation)return;notice.textContent='โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่'+(e.code==='PGRST202'?' (ผู้ดูแลต้องติดตั้ง SQL สำหรับหน้าสาธารณะ)':'');}
 }
 async function list(){const {data:rows,error}=await client.rpc('fm_public_competitions');if(error)throw error;select.replaceChildren(...competitionTree(rows).map(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=(c.depth?"↳ ":"")+c.name+(c.season?' · '+c.season:'');return o;}));const requested=new URLSearchParams(location.search).get('competition');if(rows.some(c=>c.id===requested))select.value=requested;await load(true);}
-select.onchange=()=>{clearClub();fixtureFilters={group:'',round:'',team:'',status:''};selectedMatch='';tab='matches';const url=new URL(location.href);url.searchParams.set('competition',select.value);history.replaceState(null,'',url);load(true);};
+root.addEventListener('click',e=>{
+ const button=e.target.closest('[data-stat]');
+ if(!button)return;
+ metric=button.dataset.stat;
+ render();
+ root.querySelector('[data-stat][aria-pressed=true]')?.focus({preventScroll:true});
+});
+select.onchange=()=>{metric='';clearClub();fixtureFilters={group:'',round:'',team:'',status:''};selectedMatch='';tab='matches';const url=new URL(location.href);url.searchParams.set('competition',select.value);history.replaceState(null,'',url);load(true);};
 document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-group')){fixtureFilters.group=b.dataset.group;render();root.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});return;}if(b.hasAttribute('data-reset-fixtures')){fixtureFilters={group:'',round:'',team:'',status:''};render();return;}if(b.dataset.club){location.hash='team='+encodeURIComponent(b.dataset.club);return;}
 if(b.dataset.tab){clearClub();tab=b.dataset.tab;render();if(b.classList.contains('team-back'))root.scrollIntoView();}if(b.dataset.match){selectedMatch=b.dataset.match;tab='detail';render();}if(b.id==='public-refresh')list().catch(()=>notice.textContent='โหลดข้อมูลไม่สำเร็จ');});
 document.querySelector('#public-refresh').innerHTML=icon('refresh')+'<span>รีเฟรช</span>';

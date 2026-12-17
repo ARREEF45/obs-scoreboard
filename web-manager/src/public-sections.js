@@ -7,7 +7,7 @@ import {groupStandingsHTML} from './group-standings.js';
 const heading=(title,count)=>`<div class="fixture-heading"><div><span class="fixture-eyebrow">MATCH CENTRE</span><h2>${esc(title)}</h2></div><span class="fixture-total">${count}</span></div>`;
 const kit=color=>/^#[a-f0-9]{6}$/i.test(color)?`<i class="kit-dot" style="background:${color}"></i>${color}`:'—';
 
-export function publicSection(data,tab,group,teamId,crest,table){
+export function publicSection(data,tab,group,teamId,crest,table,metric=''){
  const {competition:c,players,matches,events}=data;
  const names=groupNames(data);
  const games=group?matches.filter(m=>groupOf(m)===group):matches;
@@ -34,9 +34,15 @@ export function publicSection(data,tab,group,teamId,crest,table){
      '<p class="section-note">คำนวณจากนัดที่จบการแข่งขันแล้ว</p>'+
      (grouped??`<div class="panel">${qualificationTable(standings(c,teams,games,events),c)}</div>`);
  }
- const stats=playerStats(players.filter(p=>!group||ids.has(p.team_id)),games,events,c.id);
+ const labels={goals:'ประตู',assists:'แอสซิสต์',yellow:'เหลือง',red:'แดง',own_goals:'เข้าประตูตัวเอง'};
+ const keys=metric?[metric]:Object.keys(labels);
+ const filters='<div class="group-picks stat-picks" role="group" aria-label="ประเภทสถิติ">'+
+   Object.entries({'':'ทั้งหมด',...labels}).map(([key,label])=>
+    `<button type="button" data-stat="${key}" aria-pressed="${key===metric}">${label}</button>`).join('')+'</div>';
+ const all=playerStats(players.filter(p=>!group||ids.has(p.team_id)),games,events,c.id);
+ const stats=metric?all.filter(p=>p[metric]>0).sort((a,b)=>b[metric]-a[metric]||a.name.localeCompare(b.name,'th')):all;
  const clubs=new Map(teams.map(t=>[t.id,t.name]));
- return heading('สถิตินักเตะ',stats.length+' คน')+chips+
+ return heading('สถิตินักเตะ',stats.length+' คน')+chips+filters+
    '<p class="section-note">นับจากเหตุการณ์ที่บันทึกในนัดที่กำลังแข่งและจบแล้ว</p><div class="panel">'+
-   (stats.length?table(['นักเตะ','ทีม','ประตู','แอสซิสต์','เหลือง','แดง','เข้าประตูตัวเอง'],stats.map(p=>[esc(p.name),esc(clubs.get(p.team_id)),p.goals,p.assists,p.yellow,p.red,p.own_goals])):'ยังไม่มีข้อมูลนักเตะ')+'</div>';
+   (stats.length?table(['นักเตะ','ทีม',...keys.map(k=>labels[k])],stats.map(p=>[esc(p.name),esc(clubs.get(p.team_id)),...keys.map(k=>p[k])])):metric?'ยังไม่มีสถิติประเภทนี้ในกลุ่มที่เลือก':'ยังไม่มีข้อมูลนักเตะ')+'</div>';
 }

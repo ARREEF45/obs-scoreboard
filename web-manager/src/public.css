@@ -82,3 +82,12 @@
 @media(max-width:600px){.club-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.club-grid article{padding:16px 9px 9px;gap:10px}.club-grid h3{font-size:15px}.club-grid .crest{width:58px;height:58px}.sports-section .panel{padding:12px}.sports-section th,.sports-section td{padding:10px 8px}.team-profile dl{gap:14px}}
 
 .team-profile .coach-name{color:#006b61;overflow-wrap:anywhere;font-size:15px;margin-top:6px}.coach-name strong{margin-right:5px}
+
+.stat-picks{padding-top:14px;border-top:1px solid #dce7ee;--group:#112e49}
+.stat-picks [data-stat=goals]{--group:#006b61}
+.stat-picks [data-stat=assists]{--group:#5143ab}
+.stat-picks [data-stat=yellow]{--group:#885500}
+.stat-picks [data-stat=red]{--group:#b42338}
+.stat-picks [data-stat=own_goals]{--group:#525c70}
+@media(max-width:600px){.stat-picks button{flex:auto;padding:8px 10px;font-size:13px}}
+
