@@ -13,7 +13,7 @@ const client=createClient(import.meta.env.VITE_SUPABASE_URL,import.meta.env.VITE
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const root=document.querySelector('#public-content'),select=document.querySelector('#public-competition'),notice=document.querySelector('#public-status');
 let data=null,tab='matches',selectedMatch='',generation=0,loading=false;
-let fixtureFilters={round:'',team:'',status:''};
+let fixtureFilters={group:'',round:'',team:'',status:''};
 const date=v=>v?new Date(v).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'short'}):'ยังไม่กำหนดเวลา';
 const team=id=>data.teams.find(t=>t.id===id),player=id=>data.players.find(p=>p.id===id);
 const crest=t=>/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(t?.public_logo||'')?`<img class="crest" alt="" src="${t.public_logo}">`:'<span class="crest">⚽</span>';
@@ -46,8 +46,8 @@ async function load(reset=false){
  }catch(e){if(token!==generation)return;notice.textContent='โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่'+(e.code==='PGRST202'?' (ผู้ดูแลต้องติดตั้ง SQL สำหรับหน้าสาธารณะ)':'');}
 }
 async function list(){const {data:rows,error}=await client.rpc('fm_public_competitions');if(error)throw error;select.replaceChildren(...competitionTree(rows).map(c=>{const o=document.createElement('option');o.value=c.id;o.textContent=(c.depth?"↳ ":"")+c.name+(c.season?' · '+c.season:'');return o;}));const requested=new URLSearchParams(location.search).get('competition');if(rows.some(c=>c.id===requested))select.value=requested;await load(true);}
-select.onchange=()=>{fixtureFilters={round:'',team:'',status:''};selectedMatch='';tab='matches';const url=new URL(location.href);url.searchParams.set('competition',select.value);history.replaceState(null,'',url);load(true);};
-document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-reset-fixtures')){fixtureFilters={round:'',team:'',status:''};render();return;}if(b.dataset.tab){tab=b.dataset.tab;render();}if(b.dataset.match){selectedMatch=b.dataset.match;tab='detail';render();}if(b.id==='public-refresh')list().catch(()=>notice.textContent='โหลดข้อมูลไม่สำเร็จ');});
+select.onchange=()=>{fixtureFilters={group:'',round:'',team:'',status:''};selectedMatch='';tab='matches';const url=new URL(location.href);url.searchParams.set('competition',select.value);history.replaceState(null,'',url);load(true);};
+document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.hasAttribute('data-group')){fixtureFilters.group=b.dataset.group;render();root.querySelector('[aria-pressed=true]')?.focus({preventScroll:true});return;}if(b.hasAttribute('data-reset-fixtures')){fixtureFilters={group:'',round:'',team:'',status:''};render();return;}if(b.dataset.tab){tab=b.dataset.tab;render();}if(b.dataset.match){selectedMatch=b.dataset.match;tab='detail';render();}if(b.id==='public-refresh')list().catch(()=>notice.textContent='โหลดข้อมูลไม่สำเร็จ');});
 document.querySelector('#public-refresh').innerHTML=icon('refresh')+'<span>รีเฟรช</span>';
 const tabIcons={matches:'calendar',standings:'table',teams:'teams',stats:'chart'};
 document.querySelectorAll('.public-tabs button').forEach(b=>{b.insertAdjacentHTML('afterbegin',icon(tabIcons[b.dataset.tab]));});
