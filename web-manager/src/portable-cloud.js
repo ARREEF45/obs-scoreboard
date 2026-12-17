@@ -60,12 +60,11 @@ async function control() {
       if(!confirm('ดึงชื่อทีม โลโก้ และนักเตะจากเว็บ? เวลาและสกอร์เดิมจะคงไว้ รายชื่อนัดเดิมที่เลือกใน Control จะคงไว้'))return;
       status('กำลังดาวน์โหลดข้อมูลและโลโก้…');
       const freshTeams=await all('teams',q=>q.in('id',[m.home_id,m.away_id]));
-      const entries=await all('entries',q=>q.eq('competition_id',m.competition_id));
       const players=await all('players',q=>q.in('team_id',[m.home_id,m.away_id]));
       const lineups=await all('lineups',q=>q.eq('match_id',m.id));const logos={};
       for(const t of freshTeams){if(!t.logo_path)continue;const {data,error}=await client.storage.from('fm-logos').download(t.logo_path);if(error)throw Error('ดาวน์โหลดโลโก้ '+t.name+' ไม่สำเร็จ: '+error.message);logos[t.id]=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(data);});}
       const latest=await local();assertCanLink(latest,m.id);
-      const patch=matchPatch(m,freshTeams,players.filter(p=>{const squad=entries.find(e=>e.team_id===p.team_id)?.squad;return !squad||p.squads?.includes(squad)||lineups.some(l=>l.player_id===p.id)}),lineups,logos,latest);
+      const patch=matchPatch(m,freshTeams,players,lineups,logos,latest);
       if(latest.cloudMatchId!==m.id || !latest.cloudResultVersion){
         const {data:auth}=await client.auth.getSession();
         const {data:freshMatch,error}=await client.from('fm_matches').select('version').eq('id',m.id).single();if(error)throw error;

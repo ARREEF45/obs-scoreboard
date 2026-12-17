@@ -61,32 +61,6 @@ let db = {
   timer,
   noticeTimer;
 const teamFilters={query:"",status:""};
-let rosterTeam='',rosterSquad='',statsSquad='';
-const rosterSort={column:-1,direction:1};
-const rosterCollator=new Intl.Collator('th',{numeric:true,sensitivity:'base'});
-function rosterHeader(label,index){
-  if(!label)return '<th scope="col" aria-label="จัดการ"></th>';
-  const active=index===rosterSort.column,asc=rosterSort.direction===1;
-  const order=active?(asc?'ascending':'descending'):'none';
-  return `<th scope="col" aria-sort="${order}"><button type="button" data-action="sort-players" data-id="${index}">${label} <span aria-hidden="true">${active?(asc?'↑':'↓'):'↕'}</span></button></th>`;
-}
-function rosterRows(){
-  const teams=new Map(db.teams.map(t=>[t.id,t.name]));
-  const rows=db.players.filter(p=>(!rosterTeam||p.team_id===rosterTeam)&&(!rosterSquad||p.squads?.includes(rosterSquad)))
-    .map(p=>({id:p.id,values:[p.number,p.name,teams.get(p.team_id),p.squads?.join(', '),p.position,p.active?'ใช้งาน':'พักใช้งาน']}));
-  const {column,direction}=rosterSort;
-  if(column>=0)rows.sort((a,b)=>{
-    const left=a.values[column],right=b.values[column];
-    if(!left||!right)return Number(!left)-Number(!right);
-    return direction*rosterCollator.compare(left,right);
-  });
-  return rows.map(({values,id})=>{
-    const cells=values.map(escape);
-    cells[3]||='—';
-    return [...cells,button('แก้ไข','edit-players',id)];
-  });
-}
-const squadOptions=(names,current='')=>options(names.map(name=>({id:name,name})),current,'ทุกชุด');
 const logos = new Map(),
   labels = {
     dashboard: "ภาพรวม",
@@ -134,12 +108,6 @@ function notify(text, error = false) {
   );
 }
 function message(error) {
-  if(error.message?.includes('fm_save_entries')&&error.code==='PGRST202')return 'กรุณาติดตั้ง SQL 012_entry_squads.sql';
-  if(error.message?.includes('ENTRY_CONFLICT'))return 'รายชื่อทีมเปลี่ยนแล้ว กรุณารีเฟรชก่อนบันทึก';
-  if(/SQUAD_LINEUP_CONFLICT|PLAYER_OUTSIDE_SQUAD/.test(error.message))return 'มีผู้เล่นนอกชุดที่เลือก กรุณาตรวจรายชื่อตัวจริงและสำรองของนัดที่ยังไม่จบ';
-  if(error.message?.includes('SQUAD_IN_USE'))return 'กรุณาย้ายนักเตะออกก่อนลบหรือเปลี่ยนชื่อชุด';
-  if(error.message?.includes('INVALID_SQUADS'))return 'ชื่อชุดต้องไม่ซ้ำกัน ชื่อละไม่เกิน 40 ตัวอักษร สูงสุด 64 ชุด';
-  if(error.code==='PGRST204'&&error.message?.includes('squads'))return 'กรุณาติดตั้ง SQL 011_team_squads.sql';
   if(error.code==='PGRST204'&&error.message?.includes('logo_data'))return 'กรุณาติดตั้ง SQL 008_competition_logos.sql เพื่อบันทึกโลโก้รายการ';
   if(error.code==='PGRST204'||error.code==='PGRST202')return 'ฐานข้อมูลยังไม่รองรับส่วนนี้ กรุณาติดตั้ง SQL 005_competition_structure.sql หลังไฟล์ 004 แล้วรีเฟรช';
   if (error.code === "23503")
@@ -200,9 +168,9 @@ function options(rows, value = "", blank = "เลือก…") {
 function chooseCompetition() {
   return `<select id="competition-filter" aria-label="รายการแข่งขัน">${options(competitionTree(db.competitions).map(c=>({...c,name:"  ".repeat(c.depth)+(c.depth?"↳ ":"")+competitionLabel(c)})), competition, "ทุกรายการ")}</select>`;
 }
-function table(headers, rows, header = h => `<th>${h}</th>`) {
+function table(headers, rows) {
   return rows.length
-    ? `<div class="table-wrap"><table><thead><tr>${headers.map(header).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+    ? `<div class="table-wrap"><table><thead><tr>${headers.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((v) => `<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
     : '<div class="empty">ยังไม่มีข้อมูลในส่วนนี้</div>';
 }
 function render() {
@@ -222,7 +190,7 @@ function render() {
 }
 function matchRows(list) {
   return table(
-    ["วัน / เวลา (ไทย)", "รายการ / รอบ", "คู่แข่งขัน", "สกอร์", "สถานะ", ""],
+    ["วัน / เวลา (ไทย)", "รายการ / นัด", "คู่แข่งขัน", "สกอร์", "สถานะ", ""],
     list
       .sort((a, b) => (a.kickoff || "9999").localeCompare(b.kickoff || "9999"))
       .map((m) => {
@@ -256,18 +224,21 @@ function content() {
         "",
       )}</div><div class="panel"><div class="toolbar"><h2>การแข่งขันที่กำลังจะมาถึง</h2>${button("จัดโปรแกรม", "nav", "matches", "primary")}</div>${matchRows(db.matches.filter((m) => ["scheduled", "live", "postponed"].includes(m.status)).slice(0, 10))}</div>`;
   if (view === "teams") return teamDirectory(db,crest,button,teamFilters);
-  if (view === "players") {
-    if(!team(rosterTeam))rosterTeam='';
-    const names=[...new Set(db.teams.filter(t=>!rosterTeam||t.id===rosterTeam).flatMap(t=>t.squads||[]))];
-    if(!names.includes(rosterSquad))rosterSquad='';
-    return `<div class="panel"><div class="toolbar"><h2>รายชื่อนักเตะทั้งหมด</h2>${button("+ เพิ่มนักเตะ", "edit-players", "", "primary")}</div><div class="form-row"><label>ทีม<select id="roster-team">${options(db.teams,rosterTeam,'ทุกทีม')}</select></label><label>ชุดนักเตะ<select id="roster-squad">${squadOptions(names,rosterSquad)}</select></label></div>${table(
-      ["เบอร์", "ชื่อ", "ทีม", "ชุดนักเตะ", "ตำแหน่ง", "สถานะ", ""],
-      rosterRows(), rosterHeader,
+  if (view === "players")
+    return `<div class="panel"><div class="toolbar"><h2>รายชื่อนักเตะทั้งหมด</h2>${button("+ เพิ่มนักเตะ", "edit-players", "", "primary")}</div>${table(
+      ["เบอร์", "ชื่อ", "ทีม", "ตำแหน่ง", "สถานะ", ""],
+      db.players.map((p) => [
+        escape(p.number),
+        escape(p.name),
+        escape(team(p.team_id)?.name),
+        escape(p.position),
+        p.active ? "ใช้งาน" : "พักใช้งาน",
+        button("แก้ไข", "edit-players", p.id),
+      ]),
     )}</div>`;
-  }
   if (view === "competitions") return competitionList(db,button,user.id);
   if (view === "matches")
-    return `<div class="panel"><div class="toolbar">${chooseCompetition()}<div class="actions">${button("สร้างโปรแกรม / รอบถัดไป", "schedule")}${button("+ เพิ่มแมตช์", "edit-matches", "", "primary")}</div></div>${matchRows(db.matches.filter((m) => !competition || m.competition_id === competition))}</div>`;
+    return `<div class="panel"><div class="toolbar">${chooseCompetition()}<div class="actions">${button("สร้างโปรแกรม / นัดถัดไป", "schedule")}${button("+ เพิ่มแมตช์", "edit-matches", "", "primary")}</div></div>${matchRows(db.matches.filter((m) => !competition || m.competition_id === competition))}</div>`;
   if (view === "standings") {
     const c = comp();
     const grouped=groupStandingsHTML(c,db.teams,db.matches,db.events);
@@ -291,7 +262,7 @@ function content() {
     }</div>`;
   }
   if (view === "stats")
-    return `<div class="panel"><div class="toolbar">${chooseCompetition()}<label>กรองนักเตะตามชุดปัจจุบัน<select id="stats-squad">${squadOptions([...new Set(db.players.flatMap(p=>p.squads||[]))],statsSquad)}</select></label><small>นัดกำลังแข่งและจบแล้ว · แอสซิสต์ผูกกับประตู</small></div>${table(
+    return `<div class="panel"><div class="toolbar">${chooseCompetition()}<small>นัดกำลังแข่งและจบแล้ว · แอสซิสต์ผูกกับประตู</small></div>${table(
       [
         "นักเตะ",
         "ทีม",
@@ -301,7 +272,7 @@ function content() {
         "ใบแดง",
         "เข้าประตูตัวเอง",
       ],
-      playerStats(db.players, db.matches, db.events, competition).filter(p=>!statsSquad||player(p.id)?.squads?.includes(statsSquad)).map((p) => [
+      playerStats(db.players, db.matches, db.events, competition).map((p) => [
         escape(p.name),
         escape(team(p.team_id)?.name),
         p.goals,
@@ -361,8 +332,8 @@ function modal(title, body, onSave) {
 }
 const input = (name, label, value = "", type = "text", extra = "") =>
   `<label for="f-${name}">${label}</label><input id="f-${name}" name="${name}" type="${type}" value="${escape(value)}" ${extra}>`;
-const select = (name, label, rows, value = "", blank = "เลือก…", required = true) =>
-  `<label for="f-${name}">${label}</label><select id="f-${name}" name="${name}" ${required ? "required" : ""}>${options(rows, value, blank)}</select>`;
+const select = (name, label, rows, value = "", blank = "เลือก…") =>
+  `<label for="f-${name}">${label}</label><select id="f-${name}" name="${name}" required>${options(rows, value, blank)}</select>`;
 async function publicLogo(blob) {
   const image=await createImageBitmap(blob);
   try {const canvas=document.createElement('canvas');const scale=Math.min(1,256/Math.max(image.width,image.height));canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/webp',0.85);}finally{image.close();}
@@ -408,7 +379,6 @@ function edit(tableName, id) {
     fields =
       input("name", "ชื่อทีม", r.name, "text", "required") +
       input("coach", "ผู้คุมทีม", r.coach) +
-      input('squad_names','ชุดนักเตะของทีม (คั่นด้วยจุลภาค)',(r.squads||['U-14','U-16','U-18']).join(', '))+
       `<div class="form-row"><div>${input("home_color", "สีชุดเหย้า", r.home_color || "#1d4ed8", "color")}</div><div>${input("away_color", "สีชุดเยือน", r.away_color || "#dc2626", "color")}</div></div>` +
       input(
         "logo",
@@ -421,19 +391,16 @@ function edit(tableName, id) {
       `<label><input name="archived" type="checkbox" ${r.archived ? "checked" : ""}> เก็บทีมถาวร</label>`;
   if (tableName === "players")
     fields =
-      '<label for="player-team-search">ทีม</label><input id="player-team-search" type="search" autocomplete="off" required placeholder="พิมพ์ชื่อทีมเพื่อค้นหา" aria-controls="player-team-results"><input type="hidden" name="team_id" id="f-team_id"><div id="player-team-results" hidden></div>' +
-      '<div id="squad-checks"></div>'+
+      select("team_id", "ทีม", db.teams.filter(t=>t.owner_id===user.id), r.team_id) +
       input("name", "ชื่อนักเตะ", r.name, "text", "required") +
       input("number", "เบอร์", r.number) +
       select(
         "position",
         "ตำแหน่ง",
-        [...new Set(["GK", "RB", "CB", "LB", "DM", "CM", "AM", "RW", "LW", "ST", r.position].filter(Boolean))].map(
+        ["GK", "RB", "CB", "LB", "DM", "CM", "AM", "RW", "LW", "ST"].map(
           (x) => ({ id: x, name: x }),
         ),
-        r.position || "",
-        "ยังไม่ระบุ",
-        false,
+        r.position || "CM",
       ) +
       `<label><input name="active" type="checkbox" ${r.active !== false ? "checked" : ""}> ใช้งาน</label><p class="form-help">นักเตะที่มีประวัติการแข่งขันแล้วควรพักใช้งานแทนการเปลี่ยนทีม เพื่อรักษาสถิติเดิม</p>`;
   if (tableName === "competitions")
@@ -483,7 +450,7 @@ function edit(tableName, id) {
         "datetime-local",
       ) +
       input("venue", "สนาม", r.venue) +
-      input("round", "รอบ", r.round || 1, "number", 'min="1" required') +
+      input("round", "นัดที่", r.round || 1, "number", 'min="1" required') +
       select('stage','ช่วงการแข่งขัน',[{id:'league',name:'ลีก'},{id:'group',name:'แบ่งกลุ่ม'},{id:'knockout',name:'น็อกเอาต์'}],r.stage||(db.competitions.find(c=>c.id===cid)?.format==='knockout'?'knockout':'league'))+
       input('group_name','กลุ่ม (สำหรับรอบแบ่งกลุ่ม)',r.group_name||'')+
       select(
@@ -510,7 +477,6 @@ function edit(tableName, id) {
         data = {
           name: data.name.trim(),
           coach: data.coach,
-          squads: data.squad_names.split(',').map(n=>n.trim()).filter(Boolean),
           home_color: data.home_color,
           away_color: data.away_color,
           archived: f.has("archived"),
@@ -522,7 +488,7 @@ function edit(tableName, id) {
           if(file?.size)data.public_logo=await publicLogo(file);
         }
       }
-      if (tableName === "players") {data.active=f.has("active");data.squads=f.getAll("squads");}
+      if (tableName === "players") data.active = f.has("active");
       if (tableName === "competitions") {
         const file=f.get('competition_logo');
         delete data.competition_logo;delete data.clear_competition_logo;
@@ -545,61 +511,6 @@ function edit(tableName, id) {
       await save(tableName, data, old);
     },
   );
-  if(tableName==='players'){
-    const picker=$('#f-team_id');
-    const draw=()=>{
-      const chosen=old && picker.value===r.team_id ? r.squads||[] : [];
-      const names=team(picker.value)?.squads||[];
-      $('#squad-checks').innerHTML=names.length?'<fieldset><legend>ชุดนักเตะ · เลือกได้หลายชุด</legend>'+names.map(n=>'<label><input type="checkbox" name="squads" value="'+escape(n)+'" '+(chosen.includes(n)?'checked':'')+'> '+escape(n)+'</label>').join('')+'</fieldset>':'<p>เลือกทีมก่อน หรือเพิ่มชุดที่หน้าแก้ไขทีม</p>';
-    };
-    const search=$('#player-team-search'),results=$('#player-team-results');
-    const teams=db.teams.filter(t=>t.owner_id===user.id).sort((a,b)=>a.name.localeCompare(b.name,'th'));
-    const normalize=value=>value.trim().toLowerCase().normalize();
-    function choose(t){
-      if(picker.value!==t.id){picker.value=t.id;draw();}
-      search.value=t.name;
-      search.setCustomValidity('');
-      results.hidden=true;
-    }
-    function suggest(){
-      const query=normalize(search.value);
-      const matches=teams.filter(t=>normalize(t.name).includes(query));
-      results.replaceChildren();
-      if(!matches.length)results.textContent='ไม่พบทีมที่ตรงกัน';
-      for(const t of matches){
-        const option=document.createElement('button');
-        option.type='button';
-        option.textContent=t.name;
-        option.onclick=()=>choose(t);
-        results.append(option);
-      }
-      results.hidden=false;
-    }
-    search.oninput=()=>{
-      const exact=teams.filter(t=>normalize(t.name)===normalize(search.value));
-      const id=exact.length===1?exact[0].id:'';
-      if(id!==picker.value){picker.value=id;draw();}
-      search.setCustomValidity(id?'':'กรุณาเลือกทีมจากรายการ');
-      suggest();
-    };
-    search.onfocus=suggest;
-    search.onclick=suggest;
-    search.onkeydown=e=>{
-      if(e.key==='Escape'&&!results.hidden){e.preventDefault();results.hidden=true;}
-      if(e.key==='ArrowDown'){e.preventDefault();suggest();results.querySelector('button')?.focus();}
-      if(e.key==='Enter'&&!results.hidden){
-        e.preventDefault();
-        if(picker.value)choose(team(picker.value));
-        else if(results.childElementCount===1)results.firstElementChild.click();
-        else results.querySelector('button')?.focus();
-      }
-    };
-    $('#modal-form').addEventListener('focusin',e=>{
-      if(e.target!==search&&!results.contains(e.target))results.hidden=true;
-    });
-    const initial=teams.find(t=>t.id===(r.team_id||rosterTeam));
-    if(initial)choose(initial);else draw();
-  }
   if(tableName==='competitions'){
     if(old&&old.owner_id!==user.id)for(const name of ['parent_id','advance_to','recurrence','season'])$('#modal-form [name="'+name+'"]').disabled=true;
     $('#f-competition_logo').onchange=async e=>{
@@ -620,38 +531,68 @@ function edit(tableName, id) {
 }
 function entryEditor(id) {
   const selected = db.entries.filter((e) => e.competition_id === id);
-  const entries=new Map(selected.map(e=>[e.team_id,e]));
-  const owner=db.competitions.find(c=>c.id===id).owner_id;
-  modal('ทีมที่เข้าร่วม',
-    '<p>เลือกชุดนักเตะของแต่ละทีมสำหรับรายการนี้ หากเลือกทุกชุด จะรวมนักเตะที่ยังไม่ระบุชุดด้วย</p><div class="checklist">'+
-    db.teams.filter(t=>t.owner_id===owner&&(!t.archived||entries.has(t.id))).map(t=>{
-      const entry=entries.get(t.id);
-      return '<div class="form-row"><label><input type="checkbox" name="teams" value="'+t.id+'" '+(entry?'checked':'')+'> '+escape(t.name)+'</label><select aria-label="ชุดนักเตะ '+escape(t.name)+'" name="squad-'+t.id+'" '+(entry?'':'disabled')+'>'+squadOptions(t.squads||[],entry?.squad)+'</select></div>';
-    }).join('')+'</div>',async f=>{
-      const rows=f.getAll('teams').map(team_id=>({team_id,squad:f.get('squad-'+team_id)||''}));
-      if(selected.some(e=>!rows.some(r=>r.team_id===e.team_id)&&db.matches.some(m=>m.competition_id===id&&[m.home_id,m.away_id].includes(e.team_id))))throw Error('ทีมที่มีโปรแกรมแข่งขันแล้วไม่สามารถนำออกได้');
-      const {error}=await client.rpc('fm_save_entries',{p_id:id,p_rows:rows,p_expected:selected.sort((a,b)=>a.id.localeCompare(b.id))});
-      if(error)throw error;
-    });
-  for(const box of document.querySelectorAll('#modal input[name="teams"]'))box.onchange=()=>box.closest('.form-row').querySelector('select').disabled=!box.checked;
+  modal(
+    "ทีมที่เข้าร่วม",
+    `<div class="checklist">${db.teams
+      .filter((t) => t.owner_id===db.competitions.find(c=>c.id===id)?.owner_id && (!t.archived || selected.some((e) => e.team_id === t.id)))
+      .map(
+        (t) =>
+          `<label><input type="checkbox" name="teams" value="${t.id}" ${selected.some((e) => e.team_id === t.id) ? "checked" : ""}> ${escape(t.name)}</label>`,
+      )
+      .join("")}</div>`,
+    async (f) => {
+      const ids = f.getAll("teams");
+      const additions = ids.filter(
+        (id) => !selected.some((e) => e.team_id === id),
+      );
+      const deletions = selected.filter((e) => !ids.includes(e.team_id));
+      if (
+        deletions.some((e) =>
+          db.matches.some(
+            (m) =>
+              m.competition_id === id &&
+              [m.home_id, m.away_id].includes(e.team_id),
+          ),
+        )
+      )
+        throw Error("ทีมที่มีโปรแกรมแข่งขันแล้วไม่สามารถนำออกได้");
+      if (additions.length) {
+        const { error } = await client
+          .from("fm_entries")
+          .insert(
+            additions.map((team_id) => ({ competition_id: id, team_id })),
+          );
+        if (error) throw error;
+      }
+      if (deletions.length) {
+        const { error } = await client
+          .from("fm_entries")
+          .delete()
+          .in(
+            "id",
+            deletions.map((e) => e.id),
+          );
+        if (error) throw error;
+      }
+    },
+  );
 }
 function lineupEditor(teamId) {
   const m = match(),
     selected = db.lineups.filter(
       (l) => l.match_id === m.id && l.team_id === teamId,
     );
-  const squad=db.entries.find(e=>e.team_id===teamId&&e.competition_id===m.competition_id)?.squad;
   const list = db.players.filter(
     (p) =>
       p.team_id === teamId &&
-      ((p.active && (!squad||p.squads?.includes(squad))) || selected.some((l) => l.player_id === p.id)),
+      (p.active || selected.some((l) => l.player_id === p.id)),
   );
   modal(
     "จัดรายชื่อ · " + team(teamId).name,
-    `<label>กรองตามชุดนักเตะ<select id="lineup-squad">${squad?squadOptions([squad],squad):squadOptions(team(teamId).squads||[])}</select></label><p class="form-help">ผู้เล่นที่เลือกไว้ยังแสดงเมื่อเปลี่ยนชุด · ตัวจริงสูงสุด 11 คน</p>${list
+    `<p class="form-help">ไม่เลือก = ไม่แสดงในกราฟิก · ตัวจริงสูงสุด 11 คน</p>${list
       .map(
         (p) =>
-          `<div class="lineup-row"><span>${escape(p.number)}</span><span>${escape(p.name)}<small style="display:block">${escape(p.squads?.join(', '))}</small></span><select name="${p.id}">${[
+          `<div class="lineup-row"><span>${escape(p.number)}</span><span>${escape(p.name)}</span><select name="${p.id}">${[
             ["", "ไม่ลงนัดนี้"],
             ["starter", "ตัวจริง"],
             ["substitute", "สำรอง"],
@@ -680,11 +621,6 @@ function lineupEditor(teamId) {
       if (error) throw error;
     },
   );
-  const filter=$('#lineup-squad');
-  if(squad)filter.disabled=true;
-  filter.onchange=()=>document.querySelectorAll('#modal .lineup-row').forEach((row,i)=>{
-    row.style.display=filter.value&&!list[i].squads?.includes(filter.value)&&!row.querySelector('select').value?'none':'';
-  });
 }
 function eventEditor(id) {
   const old = db.events.find((e) => e.id === id),
@@ -851,16 +787,6 @@ document.addEventListener("click", (e) => {
       $("#modal").close();
       return;
     }
-    if (a === "sort-players") {
-      const scroll=b.closest('.table-wrap').scrollLeft;
-      rosterSort.direction=rosterSort.column===Number(id)?-rosterSort.direction:1;
-      rosterSort.column=Number(id);
-      render();
-      const control=$('th[aria-sort]:not([aria-sort="none"]) button');
-      control.closest('.table-wrap').scrollLeft=scroll;
-      control.focus({preventScroll:true});
-      return;
-    }
     if (a === "nav") {
       view = id;
       render();
@@ -945,9 +871,6 @@ document.addEventListener("click", (e) => {
   }
 });
 document.addEventListener("change", (e) => {
-  if(e.target.id==='roster-team'){rosterTeam=e.target.value;rosterSquad='';render();}
-  if(e.target.id==='roster-squad'){rosterSquad=e.target.value;render();}
-  if(e.target.id==='stats-squad'){statsSquad=e.target.value;render();}
   if (e.target.id === "competition-filter") {
     competition = e.target.value;
     render();

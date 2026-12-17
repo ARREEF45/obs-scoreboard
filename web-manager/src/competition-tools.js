@@ -7,13 +7,6 @@ import {
 } from "./tournaments.js";
 import { score } from "./domain.js";
 import {allocateSlots} from './schedule-slots.js';
-function groupLabel(number, style) {
-  if (style !== 'letters') return String(number);
-  let label = '';
-  for (let n = Number(number); n > 0; n = Math.floor((n - 1) / 26))
-    label = String.fromCharCode(65 + (n - 1) % 26) + label;
-  return label;
-}
 export function competitionTools({
   getDB,
   client,
@@ -193,11 +186,11 @@ export function competitionTools({
         (m) => m.stage === "knockout" && m.round === state.round,
       );
       if (latest.some((m) => m.status !== "finished"))
-        throw Error("บันทึกผลให้ครบทุกคู่ของรอบล่าสุดก่อน");
+        throw Error("บันทึกผลให้ครบทุกคู่ของนัดล่าสุดก่อน");
       if (latest.length === 1 && !state.byes?.length)
-        throw Error("ถึงรอบชิงชนะเลิศแล้ว ไม่มีรอบถัดไป");
+        throw Error("ถึงรอบชิงชนะเลิศแล้ว ไม่มีนัดถัดไป");
       additional =
-        "<h3>ยืนยันผู้ชนะของรอบล่าสุด</h3>" +
+        "<h3>ยืนยันผู้ชนะของนัดล่าสุด</h3>" +
         latest
           .map((m) => {
             const s = score(m, db.events);
@@ -225,10 +218,6 @@ export function competitionTools({
     } else if (c.format === "groups") {
       additional =
         "<h3>กำหนดกลุ่มของแต่ละทีม</h3>" +
-        select('group_style','รูปแบบชื่อกลุ่ม',[
-          {id:'numbers',name:'ตัวเลข (1, 2, 3, …)'},
-          {id:'letters',name:'ตัวอักษร (A, B, C, …)'},
-        ],'numbers') +
         ids
           .map((id, i) =>
             select(
@@ -285,7 +274,7 @@ export function competitionTools({
           c,
           c.format === "knockout" ? ordered(ids) : ids,
           f.has("double"),
-          Object.fromEntries(ids.map((id) => [id, groupLabel(f.get("group-" + id) || '', f.get('group_style'))])),
+          Object.fromEntries(ids.map((id) => [id, f.get("group-" + id)])),
         );
       return plan;
     }
@@ -304,7 +293,7 @@ export function competitionTools({
         '<div id="schedule-venues"></div>'+
         input('match_minutes','เวลาต่อคู่ รวมพักครึ่ง (นาที)',120,'number','min="1" max="720" step="1" required')+
         input('break_minutes','เว้นระหว่างคู่ในสนามเดียวกัน (นาที)',15,'number','min="0" max="240" step="1" required')+
-        input("gap", "ระยะห่างจากวันสุดท้ายของรอบก่อนถึงรอบถัดไป (วัน)", 7, "number", 'min="1" max="365" step="1" required') +
+        input("gap", "ระยะห่างจากวันสุดท้ายของนัดก่อนถึงนัดถัดไป (วัน)", 7, "number", 'min="1" max="365" step="1" required') +
         (!state.phase && c.format !== "knockout"
           ? '<label><input name="double" type="checkbox"> พบกันเหย้า–เยือน</label>'
           : "") +
@@ -336,7 +325,7 @@ export function competitionTools({
           rows
             .map(
               (m) =>
-                `<p>${m.kickoff?`<strong>${new Date(m.kickoff).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'short'})} · ${escape(m.venue)} · คู่ที่ ${m.courtOrder}</strong><br>`:''}รอบ ${m.round}${m.group_name ? " · กลุ่ม " + escape(m.group_name) : ""}: ${escape(name(m.home_id))} — ${escape(name(m.away_id))}</p>`,
+                `<p>${m.kickoff?`<strong>${new Date(m.kickoff).toLocaleString('th-TH',{timeZone:'Asia/Bangkok',dateStyle:'medium',timeStyle:'short'})} · ${escape(m.venue)} · คู่ที่ ${m.courtOrder}</strong><br>`:''}นัด ${m.round}${m.group_name ? " · กลุ่ม " + escape(m.group_name) : ""}: ${escape(name(m.home_id))} — ${escape(name(m.away_id))}</p>`,
             )
             .join("") +
           (plan.state.byes.length
@@ -348,11 +337,6 @@ export function competitionTools({
         preview.textContent = e.message;
       }
     };
-    form.elements.group_style?.addEventListener('change', event => {
-      for (const option of form.querySelectorAll('select[name^="group-"] option')) {
-        if (option.value) option.textContent = 'กลุ่ม ' + groupLabel(option.value, event.target.value);
-      }
-    });
     form.addEventListener("input", show);
     form.addEventListener("change", show);
     const fieldCount=document.querySelector('#f-field_count'),venueBox=document.querySelector('#schedule-venues');

@@ -4,7 +4,7 @@ export function allocateSlots(rows,{start,teamsPerDay,venues,minutes,breakMinute
  const integer=(v,min,max)=>Number.isInteger(v)&&v>=min&&v<=max;
  if(!Number.isFinite(begin))throw Error('เลือกวันและเวลาเริ่มแข่งขัน');
  if(!integer(teamsPerDay,2,256))throw Error('จำนวนทีมต่อวันต้องเป็น 2–256 ทีม');
- if(!integer(minutes,1,720)||!integer(breakMinutes,0,240)||!integer(gapDays,1,365))throw Error('ตรวจระยะเวลาแข่งขัน เวลาพัก และระยะห่างรอบ');
+ if(!integer(minutes,1,720)||!integer(breakMinutes,0,240)||!integer(gapDays,1,365))throw Error('ตรวจระยะเวลาแข่งขัน เวลาพัก และระยะห่างระหว่างนัด');
  const names=venues.map(s=>s.trim());
  if(!integer(names.length,1,32)||names.some(s=>!s)||new Set(names).size!==names.length)throw Error('ระบุชื่อสนาม 1–32 สนามโดยไม่ซ้ำกัน');
  const dayMs=86400000,minuteMs=60000;
