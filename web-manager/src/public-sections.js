@@ -18,8 +18,9 @@ export function publicSection(data,tab,group,teamId,crest,table){
  if(tab==='teams'&&selected){
    const roster=players.filter(p=>p.team_id===selected.id&&p.active).sort((a,b)=>String(a.number).localeCompare(String(b.number),'th',{numeric:true}));
    return `<button class="team-back" data-tab="teams">← กลับรายชื่อทีม</button>
-    <article class="panel team-profile"><div>${crest(selected)}<h2>${esc(selected.name)}</h2></div>
-    <dl><div><dt>ผู้คุมทีม</dt><dd>${esc(selected.coach||'—')}</dd></div>
+    <article class="panel team-profile"><div>${crest(selected)}<div style="min-width:0"><h2>${esc(selected.name)}</h2>
+    <div class="coach-name"><strong>ผู้คุมทีม</strong> ${esc(selected.coach?.trim()||'ยังไม่ระบุ')}</div></div></div>
+    <dl>
     <div><dt>ชุดเหย้า</dt><dd>${kit(selected.home_color)}</dd></div>
     <div><dt>ชุดเยือน</dt><dd>${kit(selected.away_color)}</dd></div></dl></article>
     ${heading('รายชื่อนักเตะ',roster.length+' คน')}
