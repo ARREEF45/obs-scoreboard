@@ -8,7 +8,7 @@ const escape = (v) =>
         c
       ],
   );
-export function groupStandingsHTML(c, teams, matches, events) {
+export function groupStandingsHTML(c, teams, matches, events, group="") {
   if (c?.format === "knockout")
     return '<div class="panel"><p>รายการน็อกเอาต์ ดูคู่แข่งขันและผลในหน้าโปรแกรมการแข่งขัน</p></div>';
   if (c?.format !== "groups") return null;
@@ -21,10 +21,10 @@ export function groupStandingsHTML(c, teams, matches, events) {
     events,
   );
   return (
-    groups
+    groups.filter(g=>!group||g.name===group)
       .map(
         (g) =>
-          `<div class="panel"><h2>กลุ่ม ${escape(g.name)}</h2>${qualificationTable(g.rows,c)}</div>`,
+          `<div class="panel" data-standing-group="${escape(g.name)}"><h2>กลุ่ม ${escape(g.name)}</h2>${qualificationTable(g.rows,c)}</div>`,
       )
       .join("") || "<p>ยังไม่มีโปรแกรมรอบแบ่งกลุ่ม</p>"
   );

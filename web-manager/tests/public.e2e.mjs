@@ -21,7 +21,7 @@ try{
  fs.mkdirSync('artifacts',{recursive:true});await page.setViewportSize({width:1440,height:1000});await page.screenshot({path:'artifacts/fixtures-desktop.png',fullPage:true});
  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);await page.screenshot({path:'artifacts/fixtures-mobile.png',fullPage:true});
  await page.locator('[data-tab=standings]').click();assert.match(await page.locator('tbody').textContent(),/Home Team/);
- await page.locator('[data-tab=teams]').click();assert.match(await page.locator('#public-content').textContent(),/Striker/);
+ await page.locator('[data-tab=teams]').click();assert.equal(await page.getByText('Striker').count(),0);await page.locator('[data-club=h]').click();await page.locator('.team-profile').waitFor();assert.match(await page.locator('#public-content').textContent(),/Striker/);
  await page.locator('[data-tab=stats]').click();assert.equal(await page.locator('tbody tr td').nth(2).textContent(),'1');
  await page.locator('[data-tab=matches]').click();await page.locator('[data-match=m]').click();assert.match(await page.locator('#public-content').textContent(),/Striker/);
  await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);

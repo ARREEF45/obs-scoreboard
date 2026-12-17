@@ -1,17 +1,18 @@
 import {score,statusLabels} from './domain.js';
-const groupOf=m=>m.stage==='knockout'?'':String(m.group_name||'').trim();
+export const groupOf=m=>m.stage==='knockout'?'':String(m.group_name||'').trim();
 const colors=['#006b61','#5143ab','#a54116','#15569d','#a22f62','#52691a'];
-const tint=i=>'--group:'+colors[i%colors.length];
+export const tint=i=>'--group:'+colors[i%colors.length];
 const escape=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateKey=value=>value?new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(value)):'9999';
 const time=value=>value?new Date(value).toLocaleTimeString('th-TH',{timeZone:'Asia/Bangkok',hour:'2-digit',minute:'2-digit'}):'รอยืนยันเวลา';
 const crest=t=>/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(t?.public_logo||'')?`<img alt="" src="${t.public_logo}">`:`<span class="fixture-crest-fallback" aria-hidden="true">${escape((t?.name||'?').slice(0,2))}</span>`;
 function select(name,label,rows,value){return `<label class="fixture-filter"><span>${label}</span><select data-fixture-filter="${name}">${rows.map(([id,text])=>`<option value="${escape(id)}" ${String(id)===String(value)?'selected':''}>${escape(text)}</option>`).join('')}</select></label>`;}
 export function filteredFixtures(data,filters){return data.matches.filter(m=>(!filters.group||groupOf(m)===filters.group)&&(!filters.round||String(m.round)===filters.round)&&(!filters.team||m.home_id===filters.team||m.away_id===filters.team)&&(!filters.status||m.status===filters.status)).sort((a,b)=>(a.kickoff||'9999').localeCompare(b.kickoff||'9999')||a.round-b.round||String(a.id).localeCompare(String(b.id)));}
-export function fixturesHTML(data,filters){
- const names=[...new Set(data.matches.map(groupOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'th',{numeric:true}));
- const chips=names.length?'<div class="group-picks" role="group" aria-label="กรองกลุ่ม">'+['',...names].map((name,i)=>
+export const groupNames=data=>[...new Set(data.matches.map(groupOf).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'th',{numeric:true}));
+export const groupButtons=(names,filters)=>names.length?'<div class="group-picks" role="group" aria-label="กรองกลุ่ม">'+['',...names].map((name,i)=>
   '<button type="button" data-group="'+escape(name)+'" aria-pressed="'+((filters.group||'')===name)+'" style="'+(i?tint(i-1):'--group:#102c48')+'">'+(name?'กลุ่ม '+escape(name):'ทุกกลุ่ม')+'</button>').join('')+'</div>':'';
+export function fixturesHTML(data,filters){
+ const names=groupNames(data),chips=groupButtons(names,filters);
  const rounds=[...new Set(data.matches.map(m=>m.round))].sort((a,b)=>a-b),matches=filteredFixtures(data,filters),groups=new Map();
  for(const m of matches){const key=dateKey(m.kickoff);if(!groups.has(key))groups.set(key,[]);groups.get(key).push(m);}
  return `<section class="fixture-board"><div class="fixture-heading"><div><span class="fixture-eyebrow">MATCH CENTRE</span><h2>โปรแกรมและผลการแข่งขัน</h2><p>${escape(data.competition.name)}${data.competition.season?' · ฤดูกาล '+escape(data.competition.season):''}</p></div><span class="fixture-total">${matches.length} คู่แข่งขัน</span></div>${chips}<div class="fixture-filters">${select('round','นัดที่ / รอบการแข่งขัน',[['','ทุกรอบ'],...rounds.map(r=>[r,'รอบ '+r])],filters.round)}${select('team','ทีม',[['','ทุกทีม'],...data.teams.map(t=>[t.id,t.name])],filters.team)}${select('status','สถานะ',[['','ทุกสถานะ'],...Object.entries(statusLabels)],filters.status)}<button type="button" data-reset-fixtures>ล้างตัวกรอง ↺</button></div>${[...groups.values()].map(rows=>`<section class="fixture-day"><header class="fixture-date"><span class="fixture-calendar" aria-hidden="true">▦</span><h3>${rows[0].kickoff?new Date(rows[0].kickoff).toLocaleDateString('th-TH',{timeZone:'Asia/Bangkok',weekday:'long',day:'numeric',month:'long',year:'numeric'}):'ยังไม่กำหนดวันแข่งขัน'}</h3><span>${rows.length} คู่</span></header>${rows.map(m=>{
