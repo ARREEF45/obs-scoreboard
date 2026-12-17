@@ -147,6 +147,10 @@ async function refresh(quiet = false) {
     );
     if (competition && !comp()) competition = "";
     lastSync = new Date().toLocaleTimeString("th-TH");
+    if(quiet && document.activeElement?.id==='match-team-search'){
+      $('#match-results').innerHTML=fixtureResults();
+      return;
+    }
     render();
   } catch (e) {
     if (!quiet) throw e;
@@ -188,6 +192,20 @@ function render() {
         "",
       )}</nav><footer class="sidebar-credit"><div class="sidebar-about">ฐานข้อมูลฟุตบอลของคุณ<small>Supabase · OBS Scoreboard</small></div><div class="credit-card"><span class="credit-avatar" aria-hidden="true">AJ</span><span class="credit-details"><small>จัดทำโดย</small><strong>นายอารีฟ เจะแต</strong></span><div class="credit-social"><a href="https://www.facebook.com/arif.J04" target="_blank" rel="noopener noreferrer" aria-label="Facebook" title="Facebook"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M13.5 22v-9h3l.5-3.5h-3.5V7.3c0-1 .3-1.8 1.8-1.8H17V2.4c-.8-.1-1.6-.2-2.4-.2-2.5 0-4.1 1.5-4.1 4.3v3H8V13h2.5v9z"/></svg></a><a href="https://line.me/ti/p/~rif_com" target="_blank" rel="noopener noreferrer" aria-label="LINE" title="LINE"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M22 10.5C22 5.8 17.5 2 12 2S2 5.8 2 10.5c0 4.2 3.6 7.7 8.5 8.4.3.1.5.3.5.6l-.2 2c0 .4.2.6.6.4C17.5 18.5 22 14.6 22 10.5Z"/><path fill="none" stroke="#14263a" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" d="M5.5 8.5v4h2M9 8.5v4M11 12.5v-4l2.5 4v-4M18 8.5h-2.5v4H18m-2.5-2H18"/></svg></a></div></div></footer></aside><main><button type="button" id="mobile-menu-toggle" class="mobile-menu-toggle" aria-controls="app-sidebar" aria-expanded="false"><svg class="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18"/></svg>เมนู</button><header><div><h1>${title}</h1><small>จัดการการแข่งขัน เชื่อมข้อมูลทุกอุปกรณ์</small></div><div class="actions"><span class="connection"><i class="status-dot"></i>ซิงค์ ${lastSync}</span>${button("รีเฟรช", "refresh")}${button("ออกจากระบบ", "logout")}</div></header><div id="content">${content()}</div></main></div>`;
 }
+let matchQuery='';
+function fixtureResults(){
+  const query=matchQuery.trim().normalize().toLowerCase();
+  const teams=new Set(db.teams.filter(t=>t.name.normalize().toLowerCase().includes(query)).map(t=>t.id));
+  const rows=db.matches.filter(m=>(!competition||m.competition_id===competition)&&
+    (!query||teams.has(m.home_id)||teams.has(m.away_id)));
+  if(query&&!rows.length)return '<p class="empty">ไม่พบโปรแกรมของทีมนี้ ลองเปลี่ยนชื่อทีมหรือรายการแข่งขัน</p>';
+  return (query?'<p class="muted">พบ '+rows.length+' คู่</p>':'')+matchRows(rows);
+}
+document.addEventListener('input',e=>{
+  if(e.target.id!=='match-team-search')return;
+  matchQuery=e.target.value;
+  $('#match-results').innerHTML=fixtureResults();
+});
 function matchRows(list) {
   return table(
     ["วัน / เวลา (ไทย)", "รายการ / นัด", "คู่แข่งขัน", "สกอร์", "สถานะ", ""],
@@ -238,7 +256,10 @@ function content() {
     )}</div>`;
   if (view === "competitions") return competitionList(db,button,user.id);
   if (view === "matches")
-    return `<div class="panel"><div class="toolbar">${chooseCompetition()}<div class="actions">${button("สร้างโปรแกรม / นัดถัดไป", "schedule")}${button("+ เพิ่มแมตช์", "edit-matches", "", "primary")}</div></div>${matchRows(db.matches.filter((m) => !competition || m.competition_id === competition))}</div>`;
+    return `<div class="panel"><div class="toolbar">${chooseCompetition()}<div class="actions">${button("สร้างโปรแกรม / นัดถัดไป", "schedule")}${button("+ เพิ่มแมตช์", "edit-matches", "", "primary")}</div></div>
+      <label for="match-team-search">ค้นหาชื่อทีม</label>
+      <input type="search" id="match-team-search" placeholder="พิมพ์ชื่อทีมเหย้าหรือทีมเยือน" value="${escape(matchQuery)}" aria-controls="match-results">
+      <div id="match-results">${fixtureResults()}</div></div>`;
   if (view === "standings") {
     const c = comp();
     const grouped=groupStandingsHTML(c,db.teams,db.matches,db.events);
@@ -942,6 +963,7 @@ async function start() {
       recoveryForm(client, login, !!session);
     }
     if (event === "SIGNED_OUT") {
+      matchQuery='';
       user = null;
       db=Object.fromEntries(Object.keys(db).map(k=>[k,[]]));logos.clear();competition="";matchId="";view="dashboard";
       clearInterval(timer);
