@@ -6,7 +6,7 @@ import { chromium } from 'playwright-core';
 import { matchPatch, assertCanLink } from '../src/portable-data.js';
 const fixture={id:'m1',competition_id:'c1',home_id:'h',away_id:'a',status:'scheduled',version:1};
 const teams=['h','a'].map(id=>({id,name:id==='h'?'Home Test':'Away Test',home_color:'#112233',away_color:'#aabbcc',logo_path:''}));
-const players=Array.from({length:13},(_,i)=>({id:'p'+i,team_id:'h',name:'Player '+i,number:String(i),active:true}));
+const players=Array.from({length:13},(_,i)=>({id:'p'+i,team_id:'h',name:'Player '+i,number:String(i),active:true,squads:["U-14","U-16"],squad_numbers:{"U-14":"17","U-16":"23"}}));
 const lineup=[{match_id:'m1',team_id:'h',player_id:'p0',role:'starter'}];
 const mapped=matchPatch(fixture,teams,players,lineup,{},{});
 assert.equal(mapped.homePlayers[1].status,'unselected');
@@ -29,12 +29,12 @@ await context.route('https://ascxzymhwswfwpjwzcdx.supabase.co/**',async route=>{
   const u=new URL(route.request().url());let data;
   if(u.pathname.startsWith('/auth/')){const token=Buffer.from('{}').toString('base64url')+'.'+Buffer.from(JSON.stringify({sub:'u',exp:Math.floor(Date.now()/1000)+3600})).toString('base64url')+'.sig';data={access_token:token,refresh_token:'fake',expires_in:3600,token_type:'bearer',user:{id:'u',email:'test@example.com'}};}
   else if(u.pathname.includes('/rpc/')){data={version:++fixture.version};}
-  else {data={fm_matches:[fixture],fm_teams:teams,fm_players:players,fm_lineups:lineup,fm_competitions:[{id:'c1',name:'Test Cup'}]}[u.pathname.split('/').pop()]||[];if(route.request().headers().accept?.includes('vnd.pgrst.object'))data=data[0];}
+  else {data={fm_entries:[{team_id:"h",squad:"U-16"}],fm_matches:[fixture],fm_teams:teams,fm_players:players,fm_lineups:lineup,fm_competitions:[{id:'c1',name:'Test Cup'}]}[u.pathname.split('/').pop()]||[];if(route.request().headers().accept?.includes('vnd.pgrst.object'))data=data[0];}
   await route.fulfill({contentType:'application/json',body:JSON.stringify(data)});
 });
 const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());await page.goto(origin+'/control.html');await page.evaluate(()=>setControlTab('setup'));
 await page.locator('#cloud-panel input[type=email]').fill('test@example.com');await page.locator('#cloud-panel input[type=password]').fill('test-password');await page.locator('#cloud-panel button[type=submit]').click();await page.locator('#cloud-match').selectOption('m1');await page.getByRole('button',{name:'ดึงทีมและนักเตะนัดที่เลือก'}).click();await page.waitForFunction(()=>document.querySelector('#cloud-status').textContent.startsWith('ดึงข้อมูลแล้ว'));
-assert.equal(state.homeName,'Home Test');assert.equal(state.homePlayers.length,13);assert.equal(state.showTopDisplay,true);assert.equal(state.timer,'00:00');
+assert.equal(state.homePlayers[0].number,'23');assert.equal(state.homeName,'Home Test');assert.equal(state.homePlayers.length,13);assert.equal(state.showTopDisplay,true);assert.equal(state.timer,'00:00');
 assert.equal(await page.locator('#home-name').isVisible(),false);
 state.homeScore=2;state.timer='25:30';state.eventHistory=[{kind:'goal'}];
 await page.getByRole('button',{name:'ดึงทีมและนักเตะนัดที่เลือก'}).click();await page.waitForFunction(()=>document.querySelector('#cloud-status').textContent.startsWith('ดึงข้อมูลแล้ว'));

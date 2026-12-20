@@ -24,6 +24,7 @@ await db.exec(fs.readFileSync('supabase/migrations/009_qualification_standings.s
 await db.exec(fs.readFileSync('supabase/migrations/010_competition_members.sql','utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/011_team_squads.sql','utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/012_entry_squads.sql','utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/013_shirt_numbers.sql','utf8'));
 await db.exec(`set role authenticated;set request.jwt.claim.sub='${owner}'`);
 const seeded = await db.query(
   "insert into fm_teams(name) values('Bangkok FC'),('South United') returning *",
@@ -278,10 +279,13 @@ try {
   await page.locator('tr').filter({hasText:'Striker'}).locator('button').click();
   assert.equal(await page.locator('#squad-checks input:checked').count(),2);
   await page.locator('#f-position').selectOption('ST');
+  await page.locator('[data-shirt="U-14"]').fill('17');
+  await page.locator('[data-shirt="U-16"]').fill('23');
   await page.locator('#modal button[type="submit"]').click();
   await page.locator('tbody').getByText('ST',{exact:true}).waitFor();
   assert.equal(await page.locator('tbody tr').count(),1);
-  assert.match(await page.locator('tbody').textContent(),/U-14, U-16/);
+  assert.match(await page.locator('tbody').textContent(),/U-14 #17, U-16 #23/);
+  assert.equal(await page.locator('tbody td').first().textContent(),'23');
   await assert.rejects(db.query("update fm_teams set squads=array['U-14'] where id=$1",[home.id]),/SQUAD_IN_USE/);
   await page
     .getByRole("button", { name: "โปรแกรมการแข่งขัน", exact: true })
@@ -397,6 +401,9 @@ try {
   await page.locator('#modal').waitFor({state:'hidden',timeout:4000});
   await page.waitForFunction(()=>!document.querySelector('[data-action="refresh"]').disabled);
   assert.equal((await db.query('select squad from fm_entries where competition_id=$1 and team_id=$2',[cup.id,home.id])).rows[0].squad,'U-14');
+  await db.query('select fm_set_public_competition($1,true)',[cup.id]);
+  const visible=(await db.query('select fm_public_competition($1) as payload',[cup.id])).rows[0].payload;
+  assert.equal(visible.players.find(p=>p.name==='Striker').number,'17');
   await page.locator('[data-action="entries"]').first().click();
   assert.equal(await page.locator('[name="squad-'+home.id+'"]').inputValue(),'U-14');
   await page.locator('#modal [data-action="close"]').click();

@@ -65,7 +65,12 @@ async function control() {
       const lineups=await all('lineups',q=>q.eq('match_id',m.id));const logos={};
       for(const t of freshTeams){if(!t.logo_path)continue;const {data,error}=await client.storage.from('fm-logos').download(t.logo_path);if(error)throw Error('ดาวน์โหลดโลโก้ '+t.name+' ไม่สำเร็จ: '+error.message);logos[t.id]=await new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(data);});}
       const latest=await local();assertCanLink(latest,m.id);
-      const patch=matchPatch(m,freshTeams,players.filter(p=>{const squad=entries.find(e=>e.team_id===p.team_id)?.squad;return !squad||p.squads?.includes(squad)||lineups.some(l=>l.player_id===p.id)}),lineups,logos,latest);
+      const roster=players.flatMap(p=>{
+        const squad=entries.find(e=>e.team_id===p.team_id)?.squad;
+        if(squad&&!p.squads?.includes(squad)&&!lineups.some(l=>l.player_id===p.id))return [];
+        return [{...p,number:shirtNumber(p,squad)}];
+      });
+      const patch=matchPatch(m,freshTeams,roster,lineups,logos,latest);
       if(latest.cloudMatchId!==m.id || !latest.cloudResultVersion){
         const {data:auth}=await client.auth.getSession();
         const {data:freshMatch,error}=await client.from('fm_matches').select('version').eq('id',m.id).single();if(error)throw error;
@@ -104,3 +109,4 @@ async function lineup() {
   link(root,'แก้ข้อมูลทีมและนักเตะบนเว็บ',WEB);await render();
 }
 window.addEventListener('load',()=>{control().catch(e=>status(e.message));lineup().catch(e=>status(e.message));});
+import {shirtNumber} from './shirt-number.js';

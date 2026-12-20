@@ -73,7 +73,7 @@ function rosterHeader(label,index){
 function rosterRows(){
   const teams=new Map(db.teams.map(t=>[t.id,t.name]));
   const rows=db.players.filter(p=>(!rosterTeam||p.team_id===rosterTeam)&&(!rosterSquad||p.squads?.includes(rosterSquad)))
-    .map(p=>({id:p.id,values:[p.number,p.name,teams.get(p.team_id),p.squads?.join(', '),p.position,p.active?'ใช้งาน':'พักใช้งาน']}));
+    .map(p=>({id:p.id,values:[shirtNumber(p,rosterSquad),p.name,teams.get(p.team_id),p.squads?.map(n=>p.squad_numbers?.[n]?n+' #'+shirtNumber(p,n):n).join(', '),p.position,p.active?'ใช้งาน':'พักใช้งาน']}));
   const {column,direction}=rosterSort;
   if(column>=0)rows.sort((a,b)=>{
     const left=a.values[column],right=b.values[column];
@@ -134,6 +134,7 @@ function notify(text, error = false) {
   );
 }
 function message(error) {
+  if(error.message?.includes('squad_numbers'))return 'กรุณาติดตั้ง SQL 013_shirt_numbers.sql ก่อนบันทึกเบอร์แยกรุ่น';
   if(error.message?.includes('fm_save_entries')&&error.code==='PGRST202')return 'กรุณาติดตั้ง SQL 012_entry_squads.sql';
   if(error.message?.includes('ENTRY_CONFLICT'))return 'รายชื่อทีมเปลี่ยนแล้ว กรุณารีเฟรชก่อนบันทึก';
   if(/SQUAD_LINEUP_CONFLICT|PLAYER_OUTSIDE_SQUAD/.test(error.message))return 'มีผู้เล่นนอกชุดที่เลือก กรุณาตรวจรายชื่อตัวจริงและสำรองของนัดที่ยังไม่จบ';
@@ -238,6 +239,9 @@ document.addEventListener('input',e=>{
   matchQuery=e.target.value;
   $('#match-results').innerHTML=fixtureResults();
 });
+function matchNumber(p,m){
+  return shirtNumber(p,db.entries.find(e=>e.competition_id===m.competition_id&&e.team_id===p?.team_id)?.squad);
+}
 function matchRows(list) {
   return table(
     ["วัน / เวลา (ไทย)", "รายการ / นัด", "คู่แข่งขัน", "สกอร์", "สถานะ", ""],
@@ -356,7 +360,7 @@ function matchContent() {
                 db.lineups
                   .filter((l) => l.match_id === m.id && l.team_id === id)
                   .map((l) => [
-                    escape(player(l.player_id)?.number),
+                    escape(matchNumber(player(l.player_id),m)),
                     escape(player(l.player_id)?.name),
                     l.role === "starter" ? "ตัวจริง" : "สำรอง",
                   ]),
@@ -445,7 +449,7 @@ function edit(tableName, id) {
       '<label for="player-team-search">ทีม</label><input id="player-team-search" type="search" autocomplete="off" required placeholder="พิมพ์ชื่อทีมเพื่อค้นหา" aria-controls="player-team-results"><input type="hidden" name="team_id" id="f-team_id"><div id="player-team-results" hidden></div>' +
       '<div id="squad-checks"></div>'+
       input("name", "ชื่อนักเตะ", r.name, "text", "required") +
-      input("number", "เบอร์", r.number) +
+      input("number", "เบอร์หลัก (ใช้เมื่อไม่ได้ระบุเบอร์ประจำรุ่น)", r.number) +
       select(
         "position",
         "ตำแหน่ง",
@@ -543,7 +547,12 @@ function edit(tableName, id) {
           if(file?.size)data.public_logo=await publicLogo(file);
         }
       }
-      if (tableName === "players") {data.active=f.has("active");data.squads=f.getAll("squads");}
+      if (tableName === "players") {
+        data.active=f.has("active");data.squads=f.getAll("squads");
+        const numbers=Object.fromEntries([...document.querySelectorAll('#squad-checks [data-shirt]:enabled')]
+          .filter(el=>el.value).map(el=>[el.dataset.shirt,el.value]));
+        if(r.squad_numbers||Object.keys(numbers).length)data.squad_numbers=numbers;
+      }
       if (tableName === "competitions") {
         const file=f.get('competition_logo');
         delete data.competition_logo;delete data.clear_competition_logo;
@@ -571,7 +580,14 @@ function edit(tableName, id) {
     const draw=()=>{
       const chosen=old && picker.value===r.team_id ? r.squads||[] : [];
       const names=team(picker.value)?.squads||[];
-      $('#squad-checks').innerHTML=names.length?'<fieldset><legend>ชุดนักเตะ · เลือกได้หลายชุด</legend>'+names.map(n=>'<label><input type="checkbox" name="squads" value="'+escape(n)+'" '+(chosen.includes(n)?'checked':'')+'> '+escape(n)+'</label>').join('')+'</fieldset>':'<p>เลือกทีมก่อน หรือเพิ่มชุดที่หน้าแก้ไขทีม</p>';
+      const box=$('#squad-checks');
+      box.innerHTML=names.length?'<fieldset><legend>ชุดนักเตะ · เลือกได้หลายชุด</legend>'+names.map(n=>{
+        const checked=chosen.includes(n),label=escape(n);
+        const number=checked&&Object.hasOwn(r.squad_numbers||{},n)?r.squad_numbers[n]:'';
+        return `<div class="form-row"><label><input type="checkbox" name="squads" value="${label}" ${checked?'checked':''}> ${label}</label>
+          <input type="text" inputmode="numeric" pattern="[0-9]{1,3}" maxlength="3" aria-label="เบอร์เสื้อ ${label}" data-shirt="${label}" placeholder="ใช้เบอร์หลัก" value="${escape(number)}" ${checked?'':'disabled'}></div>`;
+      }).join('')+'</fieldset>':'<p>เลือกทีมก่อน หรือเพิ่มชุดที่หน้าแก้ไขทีม</p>';
+      box.onchange=e=>{if(e.target.name==='squads')e.target.closest('.form-row').querySelector('[data-shirt]').disabled=!e.target.checked;};
     };
     const search=$('#player-team-search'),results=$('#player-team-results');
     const teams=db.teams.filter(t=>t.owner_id===user.id).sort((a,b)=>a.name.localeCompare(b.name,'th'));
@@ -672,7 +688,7 @@ function lineupEditor(teamId) {
     `<label>กรองตามชุดนักเตะ<select id="lineup-squad">${squad?squadOptions([squad],squad):squadOptions(team(teamId).squads||[])}</select></label><p class="form-help">ผู้เล่นที่เลือกไว้ยังแสดงเมื่อเปลี่ยนชุด · ตัวจริงสูงสุด 11 คน</p>${list
       .map(
         (p) =>
-          `<div class="lineup-row"><span>${escape(p.number)}</span><span>${escape(p.name)}<small style="display:block">${escape(p.squads?.join(', '))}</small></span><select name="${p.id}">${[
+          `<div class="lineup-row"><span>${escape(shirtNumber(p,squad))}</span><span>${escape(p.name)}<small style="display:block">${escape(p.squads?.join(', '))}</small></span><select name="${p.id}">${[
             ["", "ไม่ลงนัดนี้"],
             ["starter", "ตัวจริง"],
             ["substitute", "สำรอง"],
@@ -750,7 +766,7 @@ function eventEditor(id) {
             l.player_id === p.id,
         ),
       )
-      .map((p) => ({ id: p.id, name: `${p.number} ${p.name}` }));
+      .map((p) => ({ id: p.id, name: `${matchNumber(p,m)} ${p.name}` }));
     $("#f-player_id").innerHTML = options(list, r.player_id, "ไม่ระบุผู้ยิง");
     $("#f-assist_id").innerHTML = options(list, r.assist_id, "ไม่มีแอสซิสต์");
   };
@@ -795,7 +811,7 @@ async function exportOBS() {
     output[side + "KitColor"] = side === "home" ? t.home_color : t.away_color;
     output[side + "Players"] = db.lineups
       .filter((l) => l.match_id === m.id && l.team_id === id)
-      .map((l) => ({ ...player(l.player_id), status: l.role }));
+      .map((l) => ({ ...player(l.player_id), number:matchNumber(player(l.player_id),m), status: l.role }));
     output[side + "Logo"] = "";
     if (t.logo_path) {
       const { data, error } = await client.storage
@@ -1074,3 +1090,4 @@ setInterval(paintMatchClocks,1000);
 
 document.addEventListener('input',e=>{if(e.target.id==='team-search'){teamFilters.query=e.target.value;document.querySelector('#team-results').innerHTML=teamResults(db,crest,button,teamFilters);}});
 document.addEventListener('change',e=>{if(e.target.id==='team-status'){teamFilters.status=e.target.value;document.querySelector('#team-results').innerHTML=teamResults(db,crest,button,teamFilters);}});
+import {shirtNumber} from './shirt-number.js';
