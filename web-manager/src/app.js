@@ -62,6 +62,19 @@ let db = {
   noticeTimer;
 const teamFilters={query:"",status:""};
 let rosterTeam='',rosterSquad='',statsSquad='';
+let playerQuery='';
+const normalizeName=value=>value.trim().normalize().toLowerCase().replace(/\s+/g,' ');
+function rosterResults(){
+  const rows=rosterRows();
+  if(playerQuery&&!rows.length)return '<p class="empty">ไม่พบนักเตะที่ตรงกับคำค้นและตัวกรอง</p>';
+  return (playerQuery?'<p class="muted">พบ '+rows.length+' คน</p>':'')+
+    table(["เบอร์","ชื่อ","ทีม","ชุดนักเตะ","ตำแหน่ง","สถานะ",""],rows,rosterHeader);
+}
+document.addEventListener('input',e=>{
+  if(e.target.id!=='player-search')return;
+  playerQuery=e.target.value;
+  $('#player-results').innerHTML=rosterResults();
+});
 const rosterSort={column:-1,direction:1};
 const rosterCollator=new Intl.Collator('th',{numeric:true,sensitivity:'base'});
 function rosterHeader(label,index){
@@ -72,7 +85,8 @@ function rosterHeader(label,index){
 }
 function rosterRows(){
   const teams=new Map(db.teams.map(t=>[t.id,t.name]));
-  const rows=db.players.filter(p=>(!rosterTeam||p.team_id===rosterTeam)&&(!rosterSquad||p.squads?.includes(rosterSquad)))
+  const query=normalizeName(playerQuery);
+  const rows=db.players.filter(p=>normalizeName(p.name).includes(query)&&(!rosterTeam||p.team_id===rosterTeam)&&(!rosterSquad||p.squads?.includes(rosterSquad)))
     .map(p=>({id:p.id,values:[shirtNumber(p,rosterSquad),p.name,teams.get(p.team_id),p.squads?.map(n=>p.squad_numbers?.[n]?n+' #'+shirtNumber(p,n):n).join(', '),p.position,p.active?'ใช้งาน':'พักใช้งาน']}));
   const {column,direction}=rosterSort;
   if(column>=0)rows.sort((a,b)=>{
@@ -180,6 +194,10 @@ async function refresh(quiet = false) {
     );
     if (competition && !comp()) competition = "";
     lastSync = new Date().toLocaleTimeString("th-TH");
+    if(quiet && document.activeElement?.id==='player-search'){
+      $('#player-results').innerHTML=rosterResults();
+      return;
+    }
     if(quiet && document.activeElement?.id==='match-team-search'){
       $('#match-results').innerHTML=fixtureResults();
       return;
@@ -282,10 +300,10 @@ function content() {
     if(!team(rosterTeam))rosterTeam='';
     const names=[...new Set(db.teams.filter(t=>!rosterTeam||t.id===rosterTeam).flatMap(t=>t.squads||[]))];
     if(!names.includes(rosterSquad))rosterSquad='';
-    return `<div class="panel"><div class="toolbar"><h2>รายชื่อนักเตะทั้งหมด</h2>${button("+ เพิ่มนักเตะ", "edit-players", "", "primary")}</div><div class="form-row"><label>ทีม<select id="roster-team">${options(db.teams,rosterTeam,'ทุกทีม')}</select></label><label>ชุดนักเตะ<select id="roster-squad">${squadOptions(names,rosterSquad)}</select></label></div>${table(
-      ["เบอร์", "ชื่อ", "ทีม", "ชุดนักเตะ", "ตำแหน่ง", "สถานะ", ""],
-      rosterRows(), rosterHeader,
-    )}</div>`;
+    return `<div class="panel"><div class="toolbar"><h2>รายชื่อนักเตะทั้งหมด</h2>${button("+ เพิ่มนักเตะ", "edit-players", "", "primary")}</div>
+      <label>ค้นหานักเตะ<input type="search" id="player-search" value="${escape(playerQuery)}" placeholder="พิมพ์ชื่อหรือนามสกุล" aria-controls="player-results"></label>
+      <div class="form-row"><label>ทีม<select id="roster-team">${options(db.teams,rosterTeam,'ทุกทีม')}</select></label><label>ชุดนักเตะ<select id="roster-squad">${squadOptions(names,rosterSquad)}</select></label></div>
+      <div id="player-results">${rosterResults()}</div></div>`;
   }
   if (view === "competitions") return competitionList(db,button,user.id);
   if (view === "matches")
@@ -685,7 +703,9 @@ function lineupEditor(teamId) {
   );
   modal(
     "จัดรายชื่อ · " + team(teamId).name,
-    `<label>กรองตามชุดนักเตะ<select id="lineup-squad">${squad?squadOptions([squad],squad):squadOptions(team(teamId).squads||[])}</select></label><p class="form-help">ผู้เล่นที่เลือกไว้ยังแสดงเมื่อเปลี่ยนชุด · ตัวจริงสูงสุด 11 คน</p>${list
+    `<label>กรองตามชุดนักเตะ<select id="lineup-squad">${squad?squadOptions([squad],squad):squadOptions(team(teamId).squads||[])}</select></label>
+    <label>ค้นหานักเตะ<input type="search" id="lineup-search" placeholder="พิมพ์ชื่อหรือนามสกุล"></label>
+    <p class="form-help">ค้นหาแล้วผู้เล่นที่เลือกไว้ยังคงอยู่ · ตัวจริงสูงสุด 11 คน</p><p id="lineup-count" role="status"></p>${list
       .map(
         (p) =>
           `<div class="lineup-row"><span>${escape(shirtNumber(p,squad))}</span><span>${escape(p.name)}<small style="display:block">${escape(p.squads?.join(', '))}</small></span><select name="${p.id}">${[
@@ -719,9 +739,20 @@ function lineupEditor(teamId) {
   );
   const filter=$('#lineup-squad');
   if(squad)filter.disabled=true;
-  filter.onchange=()=>document.querySelectorAll('#modal .lineup-row').forEach((row,i)=>{
-    row.style.display=filter.value&&!list[i].squads?.includes(filter.value)&&!row.querySelector('select').value?'none':'';
-  });
+  const search=$('#lineup-search');
+  function filterLineup(){
+    const q=normalizeName(search.value);
+    let count=0;
+    document.querySelectorAll('#modal .lineup-row').forEach((row,i)=>{
+      const visible=normalizeName(list[i].name).includes(q)&&(!filter.value||list[i].squads?.includes(filter.value)||row.querySelector('select').value);
+      row.style.display=visible?'':'none';
+      if(visible)count++;
+    });
+    $('#lineup-count').textContent=count?'พบ '+count+' คน':'ไม่พบนักเตะที่ตรงกับตัวกรอง';
+  }
+  filter.onchange=search.oninput=filterLineup;
+  search.onkeydown=e=>{if(e.key==='Enter')e.preventDefault();};
+  filterLineup();
 }
 function eventEditor(id) {
   const old = db.events.find((e) => e.id === id),
@@ -1057,6 +1088,7 @@ async function start() {
     }
     if (event === "SIGNED_OUT") {
       matchQuery='';
+      playerQuery='';
       user = null;
       db=Object.fromEntries(Object.keys(db).map(k=>[k,[]]));logos.clear();competition="";matchId="";view="dashboard";
       clearInterval(timer);

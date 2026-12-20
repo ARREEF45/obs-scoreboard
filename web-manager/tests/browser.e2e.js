@@ -256,6 +256,10 @@ try {
   await page.getByRole("heading", { name: "ภาพรวม", exact: true }).waitFor();
   await page.locator('[data-action="nav"][data-id="players"]').click();
   const numberSort=page.locator('th button[data-action="sort-players"]').first();
+  await page.locator('#player-search').fill(' RIK ');
+  assert.equal(await page.locator('#player-results tbody tr').count(),1);
+  assert.match(await page.locator('#player-results').textContent(),/Striker/);
+  await page.locator('#player-search').fill('');
   await numberSort.click();
   assert.deepEqual(await page.locator('tbody td:first-child').allTextContents(),['5','9','10']);
   await numberSort.click();
@@ -304,8 +308,10 @@ try {
   assert.equal(await page.locator('.lineup-row:visible').count(),1);
   await page.locator('#lineup-squad').selectOption('');
   const lineup = page.locator("#modal .lineup-row select");
-  await lineup.nth(0).selectOption("starter");
-  await lineup.nth(1).selectOption("starter");
+  for(const name of ['Striker','Playmaker']){
+    await page.locator('#lineup-search').fill(name);
+    await page.locator('.lineup-row:visible select').selectOption('starter');
+  }
   await page
     .locator("#modal")
     .getByRole("button", { name: "บันทึก", exact: true })
