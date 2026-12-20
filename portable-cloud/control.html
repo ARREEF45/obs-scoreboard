@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Scoreboard Control Panel</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Kanit:wght@400;600&display=swap');
+
     body {
       font-family: 'Kanit', sans-serif;
       background: #1e293b;
@@ -305,21 +305,18 @@
       
       <!-- Home Logo Selector -->
       <div class="logo-option">
-        <label>แหล่งที่มาโลโก้</label>
-        <select id="home-logo-type" onchange="toggleLogoInput('home')">
-          <option value="url">ลิงก์ภายนอก (URL)</option>
-          <option value="file">อัปโหลดจากเครื่อง</option>
-        </select>
-
-        <div id="home-url-group">
-          <label>URL โลโก้</label>
-          <input type="text" id="home-logo-url" placeholder="https://example.com/logo.png" oninput="updateAll()">
-        </div>
-
-        <div id="home-file-group" class="hidden">
-          <label>เลือกไฟล์รูป (.png, .jpg, .svg)</label>
-          <input type="file" id="home-logo-file" accept="image/*" onchange="handleFileUpload('home')">
-        </div>
+        <label>โลโก้จากเครื่อง</label>
+        <input type="file" id="home-logo-file" accept="image/*" onchange="handleFileUpload('home')">
+        <img id="home-preview" hidden width="52" height="52" style="object-fit:contain" alt="โลโก้">
+        <button type="button" onclick="setLocalLogo('home','');updateAll()">ลบโลโก้</button>
+      </div>
+      <div oninput="document.getElementById('home-list').dataset.dirty='1';document.getElementById('home-result').textContent='ยังไม่ได้บันทึก'">
+        <label for="home-coach">ผู้คุมทีม</label><input id="home-coach" type="text">
+        <label for="home-list">รายชื่อนักเตะ · วางจาก Manager หรือพิมพ์คนละบรรทัด</label>
+        <small>พิมพ์ 9 สมชาย หรือคั่นด้วย Tab ตามลำดับ เบอร์ / ชื่อ / ตัวจริง, สำรอง หรือ ไม่ลง / ตำแหน่ง หากไม่ระบุสถานะจะเป็นตัวจริง</small>
+        <textarea id="home-list" rows="8" style="width:100%;box-sizing:border-box;padding:10px;font:inherit;tab-size:3" placeholder="9 สมชาย&#10;10 อารีฟ"></textarea>
+        <button type="button" onclick="saveRoster('home')">บันทึกรายชื่อ</button>
+        <div role="status" id="home-result"></div>
       </div>
 
     </div>
@@ -332,21 +329,18 @@
       
       <!-- Away Logo Selector -->
       <div class="logo-option">
-        <label>แหล่งที่มาโลโก้</label>
-        <select id="away-logo-type" onchange="toggleLogoInput('away')">
-          <option value="url">ลิงก์ภายนอก (URL)</option>
-          <option value="file">อัปโหลดจากเครื่อง</option>
-        </select>
-
-        <div id="away-url-group">
-          <label>URL โลโก้</label>
-          <input type="text" id="away-logo-url" placeholder="https://example.com/logo.png" oninput="updateAll()">
-        </div>
-
-        <div id="away-file-group" class="hidden">
-          <label>เลือกไฟล์รูป (.png, .jpg, .svg)</label>
-          <input type="file" id="away-logo-file" accept="image/*" onchange="handleFileUpload('away')">
-        </div>
+        <label>โลโก้จากเครื่อง</label>
+        <input type="file" id="away-logo-file" accept="image/*" onchange="handleFileUpload('away')">
+        <img id="away-preview" hidden width="52" height="52" style="object-fit:contain" alt="โลโก้">
+        <button type="button" onclick="setLocalLogo('away','');updateAll()">ลบโลโก้</button>
+      </div>
+      <div oninput="document.getElementById('away-list').dataset.dirty='1';document.getElementById('away-result').textContent='ยังไม่ได้บันทึก'">
+        <label for="away-coach">ผู้คุมทีม</label><input id="away-coach" type="text">
+        <label for="away-list">รายชื่อนักเตะ · วางจาก Manager หรือพิมพ์คนละบรรทัด</label>
+        <small>พิมพ์ 9 สมชาย หรือคั่นด้วย Tab ตามลำดับ เบอร์ / ชื่อ / ตัวจริง, สำรอง หรือ ไม่ลง / ตำแหน่ง หากไม่ระบุสถานะจะเป็นตัวจริง</small>
+        <textarea id="away-list" rows="8" style="width:100%;box-sizing:border-box;padding:10px;font:inherit;tab-size:3" placeholder="9 สมชาย&#10;10 อารีฟ"></textarea>
+        <button type="button" onclick="saveRoster('away')">บันทึกรายชื่อ</button>
+        <div role="status" id="away-result"></div>
       </div>
 
     </div>
@@ -453,14 +447,6 @@
     </div>
 
     <div class="card full-width">
-      <h4>เตรียมข้อมูลการแข่งขัน</h4>
-      <div class="utility-grid">
-        <button type="button" onclick="window.open('https://arreef45.github.io/obs-scoreboard/manager/','scoreboard-team-manager')">จัดการทีมและโปรแกรมบนเว็บ</button>
-        <button type="button" onclick="window.open('cloud-lineup.html','scoreboard-lineup-control')">จัดรายชื่อนัดนี้</button>
-      </div>
-    </div>
-
-    <div class="card full-width">
       <h4>OBS Replay Buffer</h4>
       <div class="obs-grid">
         <div><label>IP เครื่อง OBS</label><input id="obs-host" type="text" placeholder="เช่น 192.168.1.10"></div>
@@ -532,8 +518,6 @@
     </div>
   </div>
 
-  <style>#cloud-panel input,#cloud-panel select {margin:8px 0;width:100%;} #cloud-panel button {margin:4px;} #cloud-panel a{color:#38bdf8;} .cloud-managed-field{display:none!important;}</style>
-  <script src="cloud-control.js" defer></script>
   <script>
     const channel = new BroadcastChannel('football_scoreboard');
     let timerInterval = null;
@@ -882,6 +866,7 @@
       latestRosterData = data || latestRosterData;
       ['home', 'away'].forEach(team => {
         const roster = data[`${team}Players`];
+        syncRosterEditor(team,data);
         const players = Array.isArray(roster)
           ? roster.filter(player => player && player.name && (player.status === 'starter' || player.status === 'substitute' || !player.status)).map(player => `${player.number ? `${player.number} ` : ''}${player.name}`.trim())
           : [...rosterNames(data[`${team}Starters`]), ...rosterNames(data[`${team}Substitutes`])];
@@ -1039,19 +1024,12 @@
       updateAll();
     }
 
-    function toggleLogoInput(team) {
-      const type = document.getElementById(`${team}-logo-type`).value;
-      const urlGroup = document.getElementById(`${team}-url-group`);
-      const fileGroup = document.getElementById(`${team}-file-group`);
-
-      if (type === 'url') {
-        urlGroup.classList.remove('hidden');
-        fileGroup.classList.add('hidden');
-      } else {
-        urlGroup.classList.add('hidden');
-        fileGroup.classList.remove('hidden');
-      }
-      updateAll();
+    function setLocalLogo(side,value) {
+      localLogos[side]=value;
+      const img=document.getElementById(side+'-preview');
+      img.hidden=!value;
+      if(value) img.src=value;
+      else {img.removeAttribute('src');document.getElementById(side+'-logo-file').value='';}
     }
 
     function handleFileUpload(team) {
@@ -1061,21 +1039,14 @@
       if (file) {
         const reader = new FileReader();
         reader.onload = function(e) {
-          localLogos[team] = e.target.result;
+          setLocalLogo(team,e.target.result);
           updateAll();
         };
         reader.readAsDataURL(file);
       }
     }
 
-    function getLogoSource(team) {
-      const type = document.getElementById(`${team}-logo-type`).value;
-      if (type === 'url') {
-        return document.getElementById(`${team}-logo-url`).value;
-      } else {
-        return localLogos[team];
-      }
-    }
+    function getLogoSource(team) {return localLogos[team];}
 
     function toggleAddedTimeInput() {
       updateAll();
@@ -1334,11 +1305,8 @@
         ['home', 'away'].forEach(team => {
           const logo = data[`${team}Logo`] || '';
           const uploaded = logo.startsWith('data:');
-          localLogos[team] = uploaded ? logo : '';
-          document.getElementById(`${team}-logo-url`).value = uploaded ? '' : logo;
-          document.getElementById(`${team}-logo-type`).value = uploaded ? 'file' : 'url';
-          document.getElementById(`${team}-url-group`).classList.toggle('hidden', uploaded);
-          document.getElementById(`${team}-file-group`).classList.toggle('hidden', !uploaded);
+          setLocalLogo(team,uploaded?logo:'');
+
         });
         document.getElementById('home-kit-color').value = /^#[0-9a-f]{6}$/i.test(data.homeKitColor || '') ? data.homeKitColor : '#1d4ed8';
         document.getElementById('away-kit-color').value = /^#[0-9a-f]{6}$/i.test(data.awayKitColor || '') ? data.awayKitColor : '#dc2626';
@@ -1475,16 +1443,8 @@
         else field.value = field.defaultValue;
       });
 
-      if (card.querySelector('#home-logo-file')) {
-        localLogos.home = '';
-        document.getElementById('home-url-group').classList.remove('hidden');
-        document.getElementById('home-file-group').classList.add('hidden');
-      }
-      if (card.querySelector('#away-logo-file')) {
-        localLogos.away = '';
-        document.getElementById('away-url-group').classList.remove('hidden');
-        document.getElementById('away-file-group').classList.add('hidden');
-      }
+      for(const side of ['home','away']) if(card.querySelector('#'+side+'-logo-file')) setLocalLogo(side,'');
+
       if (card.querySelector('#home-penalty-result')) {
         penalties.home.length = 0;
         penalties.away.length = 0;
@@ -1716,9 +1676,7 @@
     }
 
     window.onload = async () => {
-      const cloudCard=document.createElement('div');cloudCard.className='card full-width';cloudCard.id='cloud-panel';cloudCard.innerHTML='<h4>เลือกนัดจากเว็บ</h4>';
-      document.querySelector('.grid').prepend(cloudCard);
-      ['home','away'].forEach(side=>document.getElementById(side+'-name').closest('.card').classList.add('cloud-managed-field'));
+
       initializeCollapsibleCards();
       organizeControlCards();
       document.getElementById('safe-mode').checked = localStorage.getItem('football_scoreboard_safe_mode') === '1';
@@ -1736,18 +1694,53 @@
       setInterval(updateReadinessChecklist, 1000);
       updateReadinessChecklist();
     };
-    window.applyCloudMatch = async patch => {
-      await stateWriteQueue;
-      const latest=await (await serverFetch('/api/state',{cache:'no-store'})).json();
-      if(latest.timerRunning) throw new Error('หยุดเวลาก่อนดึงข้อมูล');
-      if(latest.cloudMatchId!==patch.cloudMatchId && (Number(latest.homeScore)||Number(latest.awayScore)||(latest.eventHistory||[]).length||(latest.timer&&latest.timer!=='00:00'))) throw new Error('แมตช์เปลี่ยนแปลงระหว่างดาวน์โหลด กรุณาตรวจข้อมูลปัจจุบันก่อน');
-      pendingStateWrites++;syncSequence++;
+    function syncRosterEditor(side,data) {
+      const box=document.getElementById(side+'-list');
+      if(box.dataset.dirty) return;
+      const labels={starter:'ตัวจริง',substitute:'สำรอง',unselected:'ไม่ลง'};
+      const rows=data[side+'Players'] || [];
+      const value=rows.map(p=>[p.number,p.name,labels[p.status||'starter']||'ไม่ลง',p.position].join('\t')).join('\n');
+      if(box.value!==value) box.value=value;
+      document.getElementById(side+'-coach').value=data[side+'Coach']||'';
+    }
+
+    function parseRoster(text) {
+      return text.split(/\r?\n/).filter(line=>line.trim()).map((line,i)=>{
+        const fields=line.split('\t').map(v=>v.trim());
+        let [number,name,role,position='']=fields;
+        if(fields.length===1){
+          const match=line.trim().match(/^(\d{1,3})[ .-]+(.+)$/);
+          number=match?.[1]||'';
+          name=match?.[2]||line.trim();
+        }
+        const status=new Map([['ตัวจริง','starter'],['สำรอง','substitute'],['ตัวสำรอง','substitute'],['ไม่ลง','unselected']]).get(role||'ตัวจริง');
+        if(!name || fields.length>4 || !status || !/^\d{0,3}$/.test(number) || /[<>]/.test(line))
+          throw Error('ตรวจสอบเบอร์ ชื่อ และสถานะ บรรทัดที่ '+(i+1));
+        return {number,name,status,position};
+      });
+    }
+
+    async function saveRoster(side) {
+      const box=document.getElementById(side+'-list');
+      const message=document.getElementById(side+'-result');
+      const coach=document.getElementById(side+'-coach');
       try {
-        await serverFetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...patch,syncClientId:'cloud-control',syncUpdatedAt:Date.now()+'-'+Math.random()})});
-        const fresh=await (await serverFetch('/api/state',{cache:'no-store'})).json();
-        localStorage.setItem('football_scoreboard_state',JSON.stringify(fresh));restoreState(fresh,true);
-      } finally {pendingStateWrites--;}
-    };
+        const players=parseRoster(box.value);
+        if(!players.length && !confirm('ล้างรายชื่อนักเตะของทีมนี้?')) return;
+        const patch={[side+'Players']:players,[side+'Coach']:coach.value.trim(),[side+'RosterId']:'',syncClientId,syncUpdatedAt:Date.now()+'-'+Math.random()};
+        message.textContent='กำลังบันทึก…';
+        box.disabled=coach.disabled=true;
+        pendingStateWrites++;syncSequence++;
+        const write=stateWriteQueue.then(()=>serverFetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(patch)}));
+        stateWriteQueue=write.catch(()=>{}).finally(()=>{pendingStateWrites--;});
+        await write;
+        delete box.dataset.dirty;
+        refreshPlayerOptions({...latestRosterData,...patch});
+        message.textContent='บันทึกแล้ว · ตัวจริง '+players.filter(p=>p.status==='starter').length+' · สำรอง '+players.filter(p=>p.status==='substitute').length;
+      } catch(e){message.textContent=e.message;}
+      finally {box.disabled=coach.disabled=false;}
+    }
+
   </script>
 </body>
 </html>

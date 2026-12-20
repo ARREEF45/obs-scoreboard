@@ -303,6 +303,7 @@ function content() {
     return `<div class="panel"><div class="toolbar"><h2>รายชื่อนักเตะทั้งหมด</h2>${button("+ เพิ่มนักเตะ", "edit-players", "", "primary")}</div>
       <label>ค้นหานักเตะ<input type="search" id="player-search" value="${escape(playerQuery)}" placeholder="พิมพ์ชื่อหรือนามสกุล" aria-controls="player-results"></label>
       <div class="form-row"><label>ทีม<select id="roster-team">${options(db.teams,rosterTeam,'ทุกทีม')}</select></label><label>ชุดนักเตะ<select id="roster-squad">${squadOptions(names,rosterSquad)}</select></label></div>
+      ${rosterTeam?button("ส่งออกรายชื่อทั้งชุดไป Control","copy-squad",rosterTeam):'<p class="form-help">เลือกทีมเพื่อส่งออกรายชื่อไป Control</p>'}
       <div id="player-results">${rosterResults()}</div></div>`;
   }
   if (view === "competitions") return competitionList(db,button,user.id);
@@ -373,7 +374,7 @@ function matchContent() {
       ? `<div class="two">${[m.home_id, m.away_id]
           .map(
             (id) =>
-              `<div class="panel"><h2>${escape(team(id)?.name)}</h2><p class="muted">${db.lineups.filter((l) => l.match_id === m.id && l.team_id === id && l.role === "starter").length}/11 ตัวจริง</p>${button("จัดผู้เล่นนัดนี้", "lineup", id, "primary")}${table(
+              `<div class="panel"><h2>${escape(team(id)?.name)}</h2><p class="muted">${db.lineups.filter((l) => l.match_id === m.id && l.team_id === id && l.role === "starter").length}/11 ตัวจริง</p>${button("จัดผู้เล่นนัดนี้", "lineup", id, "primary")}${button("ส่งออกรายชื่อนัดนี้ไป Control","copy-lineup",id)}${table(
                 ["เบอร์", "นักเตะ", "สถานะ"],
                 db.lineups
                   .filter((l) => l.match_id === m.id && l.team_id === id)
@@ -818,6 +819,29 @@ function download(name, data) {
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
+function showRosterExport(id, scheduled) {
+  const m = scheduled && match();
+  const rows = scheduled
+    ? db.lineups.filter(l=>l.match_id===m.id && l.team_id===id).map(l=>[player(l.player_id),l.role])
+    : db.players.filter(p=>p.team_id===id && p.active && (!rosterSquad || p.squads?.includes(rosterSquad))).map(p=>[p,"unselected"]);
+  if (!rows.length) return notify("ไม่มีรายชื่อสำหรับส่งออก");
+  const labels = {starter:"ตัวจริง", substitute:"สำรอง", unselected:"ไม่ลง"};
+  const d = $("#modal");
+  d.innerHTML = `<h2>${escape(team(id).name)} · ${rows.length} คน</h2>
+    <p>วางใน Control → ตั้งค่า → รายชื่อนักเตะ${scheduled?"":" แล้วเปลี่ยน ไม่ลง เป็น ตัวจริง หรือ สำรอง ตามต้องการ"}</p>
+    <textarea id="obs-list" aria-label="รายชื่อสำหรับ Control" readonly rows="10" style="width:100%"></textarea>
+    <div class="actions"><button id="copy-list" class="primary">คัดลอกรายชื่อ</button>${button("ปิด","close")}</div>`;
+  const box = $("#obs-list");
+  box.value = rows.map(([p,role])=>[scheduled?matchNumber(p,m):shirtNumber(p,rosterSquad),p.name,labels[role],p.position]
+    .map(v=>String(v??"").replace(/[\r\n\t]+/g," ").trim()).join("\t")).join("\n");
+  d.showModal();
+  $("#copy-list").onclick = async () => {
+    box.select();
+    try { await navigator.clipboard.writeText(box.value); $("#copy-list").textContent="คัดลอกแล้ว"; }
+    catch { $("#copy-list").textContent="กรุณาคัดลอกข้อความที่เลือก"; }
+  };
+}
+
 async function exportOBS() {
   const m = match(),
     s = score(m, db.events),
@@ -919,6 +943,7 @@ document.addEventListener("click", (e) => {
       $("#modal").close();
       return;
     }
+    if (a === "copy-lineup" || a === "copy-squad") return showRosterExport(id,a==="copy-lineup");
     if (a === "sort-players") {
       const scroll=b.closest('.table-wrap').scrollLeft;
       rosterSort.direction=rosterSort.column===Number(id)?-rosterSort.direction:1;
