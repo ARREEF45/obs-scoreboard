@@ -22,6 +22,8 @@ await db.exec(fs.readFileSync('supabase/migrations/007_delete_competition.sql','
 await db.exec(fs.readFileSync('supabase/migrations/008_competition_logos.sql','utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/009_qualification_standings.sql','utf8'));
 await db.exec(fs.readFileSync('supabase/migrations/010_competition_members.sql','utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/011_team_squads.sql','utf8'));
+await db.exec(fs.readFileSync('supabase/migrations/012_entry_squads.sql','utf8'));
 await db.exec(`set role authenticated;set request.jwt.claim.sub='${owner}'`);
 const seeded = await db.query(
   "insert into fm_teams(name) values('Bangkok FC'),('South United') returning *",
@@ -102,7 +104,7 @@ const server = http.createServer(async (req, res) => {
       let rows;
       if (route.includes("/rpc/")) {
         const name = path.basename(route);
-        assert.ok(["fm_accept_competition_invites","fm_list_competition_members","fm_add_competition_member","fm_remove_competition_member","fm_save_lineup", "fm_import_team", "fm_copy_season", "fm_save_schedule", "fm_advance_teams", "fm_competition_delete_preview", "fm_delete_competition"].includes(name));
+        assert.ok(["fm_save_entries","fm_accept_competition_invites","fm_list_competition_members","fm_add_competition_member","fm_remove_competition_member","fm_save_lineup", "fm_import_team", "fm_copy_season", "fm_save_schedule", "fm_advance_teams", "fm_competition_delete_preview", "fm_delete_competition"].includes(name));
         const names = Object.keys(body||{});
         const args = names.map((name, i) => `${name} := $${i + 1}`).join(",");
         rows = (
@@ -251,6 +253,36 @@ try {
   await page.getByLabel("รหัสผ่าน").fill("test-password");
   await page.getByRole("button", { name: "เข้าสู่ระบบ", exact: true }).click();
   await page.getByRole("heading", { name: "ภาพรวม", exact: true }).waitFor();
+  await page.locator('[data-action="nav"][data-id="players"]').click();
+  const numberSort=page.locator('th button[data-action="sort-players"]').first();
+  await numberSort.click();
+  assert.deepEqual(await page.locator('tbody td:first-child').allTextContents(),['5','9','10']);
+  await numberSort.click();
+  assert.deepEqual(await page.locator('tbody td:first-child').allTextContents(),['10','9','5']);
+  await page.locator('tr').filter({hasText:'Striker'}).locator('button').click();
+  for(const squad of ['U-14','U-16'])await page.locator('#squad-checks input[value="'+squad+'"]').check();
+  await page.locator('#modal button[type="submit"]').click();
+  await page.locator('#modal').waitFor({state:'hidden'});
+  await page.getByText('U-14, U-16',{exact:true}).waitFor({timeout:5000});
+  await page.locator('#roster-squad').selectOption('U-16');
+  assert.equal(await page.locator('th').first().getAttribute('aria-sort'),'descending');
+  await page.locator('[data-action="edit-players"][data-id=""]').click();
+  await page.locator('#player-team-search').fill('ngk');
+  assert.equal(await page.locator('#player-team-results button').count(),1);
+  await page.locator('#player-team-results button').click();
+  assert.equal(await page.locator('#f-team_id').inputValue(),home.id);
+  assert.equal(await page.locator('#f-position').inputValue(),'');
+  assert.equal(await page.locator('#f-position').evaluate(el=>el.required),false);
+  assert.equal(await page.locator('#squad-checks input:checked').count(),0);
+  await page.locator('#modal [data-action="close"]').click();
+  await page.locator('tr').filter({hasText:'Striker'}).locator('button').click();
+  assert.equal(await page.locator('#squad-checks input:checked').count(),2);
+  await page.locator('#f-position').selectOption('ST');
+  await page.locator('#modal button[type="submit"]').click();
+  await page.locator('tbody').getByText('ST',{exact:true}).waitFor();
+  assert.equal(await page.locator('tbody tr').count(),1);
+  assert.match(await page.locator('tbody').textContent(),/U-14, U-16/);
+  await assert.rejects(db.query("update fm_teams set squads=array['U-14'] where id=$1",[home.id]),/SQUAD_IN_USE/);
   await page
     .getByRole("button", { name: "โปรแกรมการแข่งขัน", exact: true })
     .click();
@@ -264,7 +296,10 @@ try {
     .getByRole("button", { name: "ตัวจริง / ตัวสำรอง", exact: true })
     .click();
   await page.getByRole("button", { name: "จัดผู้เล่นนัดนี้" }).first().click();
-  const lineup = page.locator("#modal select");
+  await page.locator('#lineup-squad').selectOption('U-14');
+  assert.equal(await page.locator('.lineup-row:visible').count(),1);
+  await page.locator('#lineup-squad').selectOption('');
+  const lineup = page.locator("#modal .lineup-row select");
   await lineup.nth(0).selectOption("starter");
   await lineup.nth(1).selectOption("starter");
   await page
@@ -356,6 +391,15 @@ try {
   await page.locator('[data-remove-email="new.member@example.com"]').waitFor();
   assert.equal((await db.query('select fm_list_competition_members($1) as data',[cup.id])).rows[0].data.pending.length,1);
   await page.locator('#modal [data-action="close"]').click();
+  await page.locator('[data-action="entries"]').first().click();
+  await page.locator('[name="squad-'+home.id+'"]').selectOption('U-14');
+  await page.locator('#modal button[type="submit"]').click();
+  await page.locator('#modal').waitFor({state:'hidden',timeout:4000});
+  await page.waitForFunction(()=>!document.querySelector('[data-action="refresh"]').disabled);
+  assert.equal((await db.query('select squad from fm_entries where competition_id=$1 and team_id=$2',[cup.id,home.id])).rows[0].squad,'U-14');
+  await page.locator('[data-action="entries"]').first().click();
+  assert.equal(await page.locator('[name="squad-'+home.id+'"]').inputValue(),'U-14');
+  await page.locator('#modal [data-action="close"]').click();
   await page.locator('[data-action="edit-competitions"][data-id=""]').click();
   await page.locator('#f-name').fill('IFC LEAGUE');
   const logo=await page.evaluate(()=>{const c=document.createElement('canvas');c.width=64;c.height=64;const ctx=c.getContext('2d');ctx.fillStyle='#167657';ctx.fillRect(0,0,64,64);ctx.fillStyle='white';ctx.font='bold 20px sans-serif';ctx.fillText('IFC',12,40);return c.toDataURL('image/png').split(',')[1];});
@@ -393,6 +437,18 @@ try {
   await page.waitForFunction(()=>!document.querySelector('[data-action="refresh"]').disabled);
   await page.locator('#mobile-menu-toggle').click();
   await page.locator('[data-action="nav"][data-id="matches"]').click();
+  const groupCup=(await db.query("insert into fm_competitions(name,format,group_count) values('Group Cup','groups',1) returning id")).rows[0];
+  await db.query('insert into fm_entries(competition_id,team_id) select $1,id from fm_teams',[groupCup.id]);
+  await page.locator('[data-action="refresh"]').click();
+  await page.locator('#competition-filter').selectOption(groupCup.id);
+  await page.locator('[data-action="schedule"]').click();
+  assert.match(await page.locator('#schedule-preview').textContent(),/กลุ่ม 1/);
+  await page.locator('#f-group_style').selectOption('letters');
+  assert.match(await page.locator('#schedule-preview').textContent(),/กลุ่ม A/);
+  await page.locator('#f-start').fill('2026-11-01T18:00');
+  await page.locator('#modal button[type="submit"]').click();
+  await page.locator('#modal').waitFor({state:'hidden'});
+  assert.deepEqual((await db.query('select distinct group_name from fm_matches where competition_id=$1',[groupCup.id])).rows,[{group_name:'A'}]);
   await page.locator('#competition-filter').selectOption(province.id);
   await page.locator('[data-action="schedule"]').click();
   assert.equal(await page.locator('#schedule-preview p').count(),2);
@@ -425,7 +481,7 @@ try {
   await page.locator('#f-confirm_name').fill('IFC LEAGUE');
   await page.locator('#modal button[type="submit"]').click();
   await page.locator('#modal').waitFor({state:'hidden'});
-  await page.waitForFunction(()=>document.querySelectorAll('[data-action="copy-season"]').length===2);
+  await deleting.waitFor({state:'detached'});
   assert.equal((await db.query('select * from fm_matches where competition_id=$1',[province.id])).rows.length,0);
   assert.equal((await db.query("select * from fm_competitions where name='Province A' and season='2570'")).rows.length,1);
   assert.equal((await db.query('select * from fm_teams')).rows.length,3);

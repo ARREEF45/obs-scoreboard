@@ -7,6 +7,13 @@ import {
 } from "./tournaments.js";
 import { score } from "./domain.js";
 import {allocateSlots} from './schedule-slots.js';
+function groupLabel(number, style) {
+  if (style !== 'letters') return String(number);
+  let label = '';
+  for (let n = Number(number); n > 0; n = Math.floor((n - 1) / 26))
+    label = String.fromCharCode(65 + (n - 1) % 26) + label;
+  return label;
+}
 export function competitionTools({
   getDB,
   client,
@@ -218,6 +225,10 @@ export function competitionTools({
     } else if (c.format === "groups") {
       additional =
         "<h3>กำหนดกลุ่มของแต่ละทีม</h3>" +
+        select('group_style','รูปแบบชื่อกลุ่ม',[
+          {id:'numbers',name:'ตัวเลข (1, 2, 3, …)'},
+          {id:'letters',name:'ตัวอักษร (A, B, C, …)'},
+        ],'numbers') +
         ids
           .map((id, i) =>
             select(
@@ -274,7 +285,7 @@ export function competitionTools({
           c,
           c.format === "knockout" ? ordered(ids) : ids,
           f.has("double"),
-          Object.fromEntries(ids.map((id) => [id, f.get("group-" + id)])),
+          Object.fromEntries(ids.map((id) => [id, groupLabel(f.get("group-" + id) || '', f.get('group_style'))])),
         );
       return plan;
     }
@@ -337,6 +348,11 @@ export function competitionTools({
         preview.textContent = e.message;
       }
     };
+    form.elements.group_style?.addEventListener('change', event => {
+      for (const option of form.querySelectorAll('select[name^="group-"] option')) {
+        if (option.value) option.textContent = 'กลุ่ม ' + groupLabel(option.value, event.target.value);
+      }
+    });
     form.addEventListener("input", show);
     form.addEventListener("change", show);
     const fieldCount=document.querySelector('#f-field_count'),venueBox=document.querySelector('#schedule-venues');

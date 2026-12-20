@@ -520,3 +520,11 @@ dialog .actions {
 .credit-social svg{width:24px;height:24px}
 
 .member-permissions{background:#edf5f3;padding:14px;border-radius:10px;font-size:13px;line-height:1.7}.member-list{list-style:none;padding:0;max-height:35vh;overflow:auto}.member-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid #dce4ec}.member-list strong{overflow-wrap:anywhere}.member-list small{display:block;color:#64748b}.member-share{display:flex;gap:8px}.member-share input{min-width:0}.member-editor{max-width:620px}.member-editor h2{font-size:20px}.member-list button{flex-shrink:0}
+
+#player-team-results:not([hidden]){display:grid;max-height:190px;overflow:auto;border:1px solid #dce4ec;border-radius:10px;padding:5px;color:#526477}
+#player-team-results button{background:white;color:#14263a;text-align:left;min-height:44px;overflow-wrap:anywhere}
+#player-team-results button:hover,#player-team-results button:focus{background:#def5ed;color:#125744}
+th button[data-action="sort-players"]{background:transparent;color:inherit;font:inherit;padding:6px 3px;white-space:nowrap;border:0;box-shadow:none}
+th button[data-action="sort-players"] span{margin-left:5px;color:#60748a}
+th[aria-sort]:not([aria-sort="none"]) button,th[aria-sort]:not([aria-sort="none"]) span,th button[data-action="sort-players"]:hover{color:#09654f;background:#def5ed}
+
