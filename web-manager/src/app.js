@@ -121,6 +121,8 @@ const button = (label,action,id='',cls='') => {
  if(['members','delete-competition','child-competition','copy-season','publish'].includes(action)&&c&&c.owner_id!==user?.id)return '';
  if(action==='edit-teams'&&id&&team(id)?.owner_id!==user?.id)return '';
  if(action==='edit-players'&&id&&player(id)?.owner_id!==user?.id)return '';
+ const fixtureIcon=({schedule:'calendar',match:'eye',result:'chart','edit-matches':id?'edit':'plus','delete-match':'trash'})[action];
+ if(fixtureIcon)return `<button type="button" class="${cls} icon-button" data-action="${action}" data-id="${escape(id)}" title="${escape(label)}" aria-label="${escape(label)}" style="display:inline-flex;align-items:center;justify-content:center;min-width:40px;min-height:40px;padding:8px;margin:2px">${icon(fixtureIcon)}</button>`;
  return actionButton(label,action,id,cls);
 };
 const badge = (s) =>
