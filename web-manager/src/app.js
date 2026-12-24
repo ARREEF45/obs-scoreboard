@@ -303,7 +303,8 @@ function matchRows(list) {
           badge(m.status),
           button("เปิดแมตช์", "match", m.id) +
             button("บันทึกผล", "result", m.id) +
-            button("แก้ไข", "edit-matches", m.id),
+            button("แก้ไข", "edit-matches", m.id) +
+            (view === "matches" ? button("ลบคู่นี้", "delete-match", m.id, "danger") : ""),
         ];
       }),
   );
@@ -1033,6 +1034,20 @@ document.addEventListener("click", (e) => {
     if(a==='result'){resultEditor(id);return;}
     perform(async () => {
       if(a==='publish')await publishCompetition(id);
+      if(a==='delete-match'){
+        const m=db.matches.find(row=>row.id===id);
+        if(!m)return;
+        const label=[db.competitions.find(c=>c.id===m.competition_id)?.name,stageLabel(m),date(m.kickoff)].join(' · ');
+        const names=team(m.home_id)?.name+' — '+team(m.away_id)?.name;
+        if(!confirm('ลบโปรแกรม '+names+'?\n'+label+'\n\nผลการแข่งขัน รายชื่อผู้ลงเล่น และเหตุการณ์ของคู่นี้จะถูกลบถาวร ตารางคะแนนและสถิติจะคำนวณใหม่ ทีมและนักเตะยังอยู่'))return;
+        const {error}=await client.rpc('fm_delete_match',{p_id:id,p_version:m.version});
+        if(error?.code==='PGRST202')throw Error('กรุณาติดตั้ง 014_delete_match.sql ใน Supabase ก่อน');
+        if(error)throw error;
+        if(matchId===id)matchId='';
+        await refresh();
+        notify('ลบโปรแกรม '+names+' แล้ว');
+        return;
+      }
       if (a === "refresh") await refresh();
       if (a === "logout") {
         await client.auth.signOut();
