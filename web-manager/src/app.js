@@ -315,7 +315,7 @@ function matchRows(list) {
 }
 function content() {
   if(view==='sponsors')return `<section class="panel"><h2>พื้นที่โฆษณาหน้าสาธารณะ</h2>
-    <p>ตั้งค่าได้รายการละ 1 ตำแหน่ง · แสดงเฉพาะรายการที่เปิดเผยต่อสาธารณะ</p>
+    <p>เพิ่มได้หลายโฆษณาและหลายตำแหน่ง · แสดงเฉพาะรายการที่เปิดเผยต่อสาธารณะ</p>
     ${table(['รายการแข่งขัน','สถานะรายการ',''],db.competitions.map(c=>[escape(competitionLabel(c)),c.is_public?'สาธารณะ':'ส่วนตัว',button('ตั้งค่าโฆษณา','sponsor',c.id,'primary')]))}</section>`;
   if (view === "dashboard")
     return `<div class="metrics">${[
@@ -446,38 +446,83 @@ const select = (name, label, rows, value = "", blank = "เลือก…", req
   `<label for="f-${name}">${label}</label><select id="f-${name}" name="${name}" ${required ? "required" : ""}>${options(rows, value, blank)}</select>`;
 async function sponsorEditor(id){
   const {data,error}=await client.rpc('fm_sponsor',{p_id:id,p_edit:true});
-  if(error)throw Error(error.code==='PGRST202'?'ติดตั้ง 015_sponsors.sql ใน Supabase ก่อน':error.message);
-  const c=data||{};
+  if(error)throw Error('ตรวจสอบการติดตั้ง SQL 015 และ 016 ใน Supabase');
+  const initial=data?.ads??(data&& (data.image||data.client)?[data]:[]);
+  const positions={header:'ใต้ชื่อรายการ',tabs:'เหนือเมนู',top:'เหนือเนื้อหา',bottom:'ใต้เนื้อหา'};
+  const list=document.createElement('div');
   modal('โฆษณา · '+competitionLabel(db.competitions.find(t=>t.id===id)),
-    select('mode','รูปแบบ',[{id:'off',name:'ปิดโฆษณา'},{id:'affiliate',name:'แบนเนอร์ / Affiliate'},{id:'adsense',name:'Google AdSense'}],c.mode||'off')+
-    select('position','ตำแหน่ง',[{id:'top',name:'เหนือเนื้อหา'},{id:'bottom',name:'ใต้เนื้อหา'}],c.position||'top')+
-    '<div class="form-row">'+input('start','เริ่มแสดง (เวลาไทย)',c.start,'date')+input('end','วันสุดท้าย (เวลาไทย)',c.end,'date')+'</div>'+
-    '<small>เว้นวันว่างได้หากไม่จำกัดเวลา</small><div id="banner-fields"><label>รูปแบนเนอร์ PNG, JPG หรือ WebP ไม่เกิน 500 KB</label><input id="banner-file" type="file" accept="image/png,image/jpeg,image/webp"><img id="banner-preview" hidden alt="ตัวอย่างแบนเนอร์" style="max-width:100%;max-height:200px">'+
-    input('link','ลิงก์ปลายทาง HTTPS',c.link)+input('alt','คำอธิบายภาพ',c.alt)+'</div><div id="google-fields">'+
-    input('client','Publisher ID (ca-pub- และตัวเลข 16 หลัก)',c.client)+input('slot','Ad Slot ID',c.slot)+'</div>',
-    async form=>{
-      const cfg=Object.fromEntries(form);
-      cfg.image=c.image||'';
-      const file=$('#banner-file').files[0];
-      if(file&&cfg.mode==='affiliate')cfg.image=await readBanner(file);
-      if(cfg.start&&cfg.end&&cfg.start>cfg.end)throw Error('วันสุดท้ายต้องไม่ก่อนวันเริ่ม');
-      if(cfg.mode==='affiliate'&&(!cfg.image||!/^https:\/\/[^/\s]+/.test(cfg.link)))throw Error('เลือกรูปและระบุลิงก์ HTTPS');
-      if(cfg.mode==='adsense'&&(!/^ca-pub-\d{16}$/.test(cfg.client)||!/^\d+$/.test(cfg.slot)))throw Error('ตรวจสอบ Publisher ID และ Ad Slot ID');
-      const {error}=await client.rpc('fm_save_sponsor',{p_id:id,p_config:cfg});
-      if(error)throw error;
+    '<p>เรียงจากบนลงล่างในแต่ละตำแหน่ง · กดบันทึกเพื่อใช้การเปลี่ยนแปลงทั้งหมด</p><div id="ad-list"></div><button type="button" class="primary" id="add-ad">＋ เพิ่มโฆษณา</button>',
+    async ()=>{
+      const ads=[];
+      for(const row of list.children){
+        const c=row.read();
+        if(c.start&&c.end&&c.start>c.end)throw Error('ตรวจสอบช่วงวันของ '+c.alt);
+        if(c.mode==='affiliate'&&(!validImage(c.image)||!https(c.link)))throw Error('ตรวจสอบลิงก์รูปและลิงก์ปลายทางของ '+c.alt);
+        if(c.mode==='adsense'&&(!/^ca-pub-\d{16}$/.test(c.client)||!/^\d+$/.test(c.slot)))throw Error('ตรวจสอบรหัส AdSense ของ '+c.alt);
+        ads.push(c);
+      }
+      const {error}=await client.rpc('fm_save_sponsor',{p_id:id,p_config:{ads}});
+      if(error)throw Error(error.message==='Reload Manager'?'โหลดหน้า Manager ใหม่':error.message+' · ตรวจสอบ SQL 016');
     });
-  function readBanner(file){
-    if(file.size>512000||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('กรุณาเลือกรูปที่รองรับขนาดไม่เกิน 500 KB');
-    return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file)});
+  $('#ad-list').append(list);
+  const https=v=>{try{return /^https:\/\//.test(v)&&new URL(v).protocol==='https:'}catch{return false}};
+  const validImage=v=>https(v)||/^data:image\/(png|jpeg|webp);base64,/.test(v);
+  function add(c={}){
+    const row=document.createElement('details');
+    row.style.cssText='border:1px solid #ccd9df;border-radius:14px;padding:14px;margin-bottom:12px';
+    row.innerHTML=`<summary style="cursor:pointer;font-weight:700"></summary>
+      <label><input type="checkbox" style="width:auto" data-k="enabled"> เปิดแสดง</label>
+      <label>ชื่อโฆษณา / คำอธิบายภาพ<input data-k="alt" placeholder="ชื่อผู้สนับสนุน"></label>
+      <div class="form-row"><label>ประเภท<select data-k="mode"><option value="affiliate">แบนเนอร์ / Affiliate</option><option value="adsense">Google AdSense</option></select></label>
+      <label>ตำแหน่ง<select data-k="position">${Object.entries(positions).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')}</select></label></div>
+      <div class="banner"><label>ลิงก์รูปแบนเนอร์<input data-k="image" placeholder="https://…/banner.jpg"></label>
+      <img hidden referrerpolicy="no-referrer" alt="ตัวอย่างรูป" style="max-width:100%;max-height:160px">
+      <small class="warning"></small><label>ลิงก์เมื่อคลิก<input data-k="link" placeholder="https://…"></label></div>
+      <div class="google"><label>วางโค้ดหน่วยโฆษณา AdSense เพื่ออ่านรหัส หรือกรอกเอง<textarea rows="2"></textarea></label>
+      <label>Publisher ID<input data-k="client" placeholder="ca-pub-…"></label><label>Ad Slot ID<input data-k="slot"></label></div>
+      <div class="form-row"><label>เริ่มแสดง<input type="date" data-k="start"></label><label>วันสุดท้าย<input type="date" data-k="end"></label></div>
+      <small>เวลาไทย · เว้นว่างได้</small>
+      <div class="actions"><button type="button">↑ เลื่อนขึ้น</button><button type="button">↓ เลื่อนลง</button><button type="button" class="danger">ลบ</button></div>`;
+    const field=k=>row.querySelector('[data-k="'+k+'"]');
+    const old=c.image?.startsWith('data:')?c.image:'';
+    for(const el of row.querySelectorAll('[data-k]'))el.value=c[el.dataset.k]??el.value;
+    if(old){field('image').value='';field('image').placeholder='ใช้รูปเดิม หรือวางลิงก์เพื่อเปลี่ยน'}
+    field('enabled').checked=c.enabled!==false&&c.mode!=='off';
+    field('mode').value=c.mode==='adsense'||(c.mode==='off'&&!old&&c.client)?'adsense':'affiliate';
+    field('position').value=c.position||'top';
+    row.read=()=>{
+      const cfg={enabled:field('enabled').checked};
+      for(const el of row.querySelectorAll('[data-k]:not([type=checkbox])'))cfg[el.dataset.k]=el.value.trim();
+      if(cfg.mode==='affiliate'){cfg.image||=old;delete cfg.client;delete cfg.slot}
+      else{delete cfg.link;delete cfg.image}
+      return cfg;
+    };
+    const img=row.querySelector('img'),warn=row.querySelector('.warning');
+    img.onerror=()=>{img.hidden=true;warn.textContent='โหลดรูปไม่ได้ ตรวจลิงก์รูปโดยตรง'};
+    function update(){
+      const a=row.read();
+      row.querySelector('summary').textContent=[a.enabled?'เปิด':'ปิด',a.alt||a.mode,positions[a.position]].join(' · ');
+      row.querySelector('.banner').hidden=a.mode!=='affiliate';
+      row.querySelector('.google').hidden=a.mode!=='adsense';
+      if(a.image&&validImage(a.image)){
+        if(img.getAttribute('src')!==a.image){warn.textContent='';img.hidden=false;img.src=a.image}
+      }else{img.hidden=true;img.removeAttribute('src');warn.textContent=''}
+    }
+    row.querySelector('textarea').oninput=e=>{
+      const code=e.target.value;
+      field('client').value=code.match(/ca-pub-\d{16}/)?.[0]||'';
+      field('slot').value=code.match(/data-ad-slot\s*=\s*["'](\d+)/)?.[1]||'';
+    };
+    row.oninput=update;
+    const [up,down,remove]=row.querySelectorAll('button');
+    up.onclick=()=>{if(row.previousElementSibling)list.insertBefore(row,row.previousElementSibling)};
+    down.onclick=()=>{if(row.nextElementSibling)list.insertBefore(row.nextElementSibling,row)};
+    remove.onclick=()=>{if(confirm('ลบโฆษณานี้เมื่อบันทึก?'))row.remove()};
+    list.append(row);update();row.open=!initial.length||!Object.keys(c).length;
+    return row;
   }
-  const preview=$('#banner-preview'),mode=$('#f-mode');
-  if(c.image){preview.src=c.image;preview.hidden=false}
-  $('#banner-file').onchange=async e=>{
-    try{preview.src=e.target.files.length?await readBanner(e.target.files[0]):c.image||'';preview.hidden=!preview.getAttribute('src')}
-    catch(err){e.target.value='';alert(err.message)}
-  };
-  mode.onchange=()=>{$('#banner-fields').hidden=mode.value!=='affiliate';$('#google-fields').hidden=mode.value!=='adsense'};
-  mode.onchange();
+  initial.forEach(add);
+  $('#add-ad').onclick=()=>add().scrollIntoView({block:'nearest'});
 }
 async function publicLogo(blob) {
   const image=await createImageBitmap(blob);
