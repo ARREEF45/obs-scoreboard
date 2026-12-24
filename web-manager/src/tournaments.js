@@ -6,6 +6,14 @@ export const formats = {
 };
 export const competitionLabel = (c) =>
   c ? `${c.name}${c.season ? " · " + c.season : ""}` : "";
+export function normalizeGroupMatches(matches, competitions) {
+  const grouped = new Set(competitions.filter(c=>c.format==='groups').map(c=>c.id));
+  for(const m of matches){
+    if(!grouped.has(m.competition_id)||m.stage==='knockout')continue;
+    const group=String(m.group_name??'').trim();
+    if(group){m.stage='group';m.group_name=group}
+  }
+}
 export const stageLabel = (m) =>
   `${m.stage === "group" ? "กลุ่ม " + m.group_name + " · " : m.stage === "knockout" ? "น็อกเอาต์ · " : ""}นัด ${m.round}`;
 export function competitionTree(rows) {

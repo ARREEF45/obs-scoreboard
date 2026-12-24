@@ -4,7 +4,7 @@ import './style.css';
 import './public.css';
 import {icon,competitionCrest} from './ui.js';
 
-import {competitionTree} from './tournaments.js';
+import {competitionTree,normalizeGroupMatches} from './tournaments.js';
 import { createClient } from '@supabase/supabase-js';
 import {score,statusLabels,kindLabels} from './domain.js';
 import {clockText} from './match-clock.js';
@@ -52,6 +52,7 @@ async function load(reset=false){
  try{
    if(!id){data=null;render();return;}
    const {data:payload,error}=await client.rpc('fm_public_competition',{p_id:id});if(error)throw error;if(token!==generation)return;
+   if(payload)normalizeGroupMatches(payload.matches,[payload.competition]);
    data=payload;render();notice.textContent=payload?'อัปเดต '+new Date().toLocaleTimeString('th-TH'):'รายการนี้ไม่ได้เปิดเผยแล้ว';
  }catch(e){if(token!==generation)return;notice.textContent='โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่'+(e.code==='PGRST202'?' (ผู้ดูแลต้องติดตั้ง SQL สำหรับหน้าสาธารณะ)':'');}
 }

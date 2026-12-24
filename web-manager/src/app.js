@@ -7,7 +7,7 @@ import "./style.css";
 import {appName,actionButton,icon,competitionCrest} from './ui.js';
 import {competitionList} from './competition-list.js';
 import {competitionTools} from './competition-tools.js';
-import {competitionLabel,competitionTree,stageLabel} from './tournaments.js';
+import {competitionLabel,competitionTree,stageLabel,normalizeGroupMatches} from './tournaments.js';
 import {groupStandingsHTML} from './group-standings.js';
 import { broadcastEventsHTML, emptyEventsHTML } from './broadcast-events.js';
 import { clockText } from './match-clock.js';
@@ -189,6 +189,7 @@ async function refresh(quiet = false) {
     const next = await fetchAll();
     if(user?.id!==loadingUser)return;
     db = next;
+    normalizeGroupMatches(db.matches,db.competitions);
     await Promise.all(
       db.teams.map(async (t) => {
         if (t.logo_path) logos.set(t.logo_path, await logoURL(t.logo_path));
@@ -560,7 +561,7 @@ function edit(tableName, id) {
       ) +
       input("venue", "สนาม", r.venue) +
       input("round", "นัดที่", r.round || 1, "number", 'min="1" required') +
-      select('stage','ช่วงการแข่งขัน',[{id:'league',name:'ลีก'},{id:'group',name:'แบ่งกลุ่ม'},{id:'knockout',name:'น็อกเอาต์'}],r.stage||(db.competitions.find(c=>c.id===cid)?.format==='knockout'?'knockout':'league'))+
+      select('stage','ช่วงการแข่งขัน',[{id:'league',name:'ลีก'},{id:'group',name:'แบ่งกลุ่ม'},{id:'knockout',name:'น็อกเอาต์'}],r.stage||({groups:'group',knockout:'knockout'}[db.competitions.find(c=>c.id===cid)?.format]||'league'))+
       input('group_name','กลุ่ม (สำหรับรอบแบ่งกลุ่ม)',r.group_name||'')+
       select(
         "status",
@@ -618,6 +619,10 @@ function edit(tableName, id) {
       if (tableName === "matches") {
         if (data.home_id === data.away_id)
           throw Error("ทีมเหย้าและเยือนต้องต่างกัน");
+        data.group_name=data.stage==='knockout'?'':data.group_name.trim();
+        normalizeGroupMatches([data],db.competitions);
+        if(data.stage!=='knockout'&&db.competitions.find(c=>c.id===data.competition_id)?.format==='groups'&&!data.group_name)
+          throw Error('กรุณาระบุกลุ่มของคู่แข่งขัน');
         data.round = Number(data.round);
         data.kickoff = data.kickoff
           ? new Date(data.kickoff + ":00+07:00").toISOString()
