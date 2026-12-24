@@ -256,18 +256,19 @@ function matchFilters(){
   const weeks=[...new Set(rows.filter(r=>!matchGroup||r.group===matchGroup).map(r=>r.week))]
     .sort((a,b)=>a==='pending'?1:b==='pending'?-1:Number(a)-Number(b));
   if(!weeks.includes(matchWeek))matchWeek='';
-  const picker=(id,title,all,values,current,label)=>`<label style="display:block;margin:12px 0">${title}
-    <select id="${id}" aria-controls="match-results"><option value="">${all}</option>${values.map(v=>`<option value="${escape(v)}" ${current===v?'selected':''}>${escape(label(v))}</option>`).join('')}</select></label>`;
+  const picker=(id,title,all,values,current,label)=>`<div class="fixture-badges" role="group" id="${id}" aria-label="${title}">
+    <strong>${title}</strong>${['',...values].map(v=>`<button type="button" value="${escape(v)}" aria-controls="match-results" aria-pressed="${current===v}">${escape(v?label(v):all)}</button>`).join('')}</div>`;
   return (groups.length>1?picker('match-group','กลุ่ม','ทุกกลุ่ม',groups,matchGroup,g=>'กลุ่ม '+g):'')+
     picker('match-week','สัปดาห์การแข่งขัน','ทุกสัปดาห์',weeks,matchWeek,w=>w==='pending'?'รอกำหนดวัน':'สัปดาห์ที่ '+w);
 }
-document.addEventListener('change',e=>{
-  if(e.target.id==='match-group'){
-    matchGroup=e.target.value;
-    $('#match-filters').innerHTML=matchFilters();
-    $('#match-group')?.focus();
-  }else if(e.target.id==='match-week')matchWeek=e.target.value;
-  else return;
+document.addEventListener('click',e=>{
+  const badge=e.target.closest('.fixture-badges button');
+  if(!badge)return;
+  const id=badge.parentElement.id;
+  if(id==='match-group')matchGroup=badge.value;
+  else matchWeek=badge.value;
+  $('#match-filters').innerHTML=matchFilters();
+  $('#'+id+' [aria-pressed="true"]')?.focus({preventScroll:true});
   $('#match-results').innerHTML=fixtureResults();
 });
 function fixtureResults(){

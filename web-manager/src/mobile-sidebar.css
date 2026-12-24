@@ -11,3 +11,11 @@
  body.sidebar-open .sidebar-backdrop{display:block;position:fixed;inset:0;z-index:1001;width:100%;height:100dvh;border-radius:0;background:#0b142699;cursor:default}
 }
 @media(prefers-reduced-motion:reduce){.shell>#app-sidebar{transition:none}}
+
+.fixture-badges{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.fixture-badges strong{flex-basis:100%;font-size:14px;color:#31465b}
+.fixture-badges button{border-radius:999px;min-height:38px;padding:6px 15px;font-size:14px;background:#f1f5f9;border:1px solid #d7e1eb;color:#334b63;max-width:100%;overflow-wrap:anywhere}
+.fixture-badges button:hover{border-color:#087e73}
+.fixture-badges button[aria-pressed=true]{background:#08695f;border-color:#08695f;color:white}
+.fixture-badges button:focus-visible{outline:3px solid #38bdf8;outline-offset:2px}
+@media(max-width:640px){.fixture-badges button{min-height:44px}}
