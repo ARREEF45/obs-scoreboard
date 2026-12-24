@@ -110,6 +110,7 @@ const logos = new Map(),
     matches: "โปรแกรมการแข่งขัน",
     standings: "ตารางคะแนน",
     stats: "สถิตินักเตะ",
+    sponsors: "จัดการโฆษณา",
     settings: "ตั้งค่า / นำเข้าข้อมูล",
   };
 const team = (id) => db.teams.find((t) => t.id === id),
@@ -313,6 +314,9 @@ function matchRows(list) {
   );
 }
 function content() {
+  if(view==='sponsors')return `<section class="panel"><h2>พื้นที่โฆษณาหน้าสาธารณะ</h2>
+    <p>ตั้งค่าได้รายการละ 1 ตำแหน่ง · แสดงเฉพาะรายการที่เปิดเผยต่อสาธารณะ</p>
+    ${table(['รายการแข่งขัน','สถานะรายการ',''],db.competitions.map(c=>[escape(competitionLabel(c)),c.is_public?'สาธารณะ':'ส่วนตัว',button('ตั้งค่าโฆษณา','sponsor',c.id,'primary')]))}</section>`;
   if (view === "dashboard")
     return `<div class="metrics">${[
       ["ทีม", db.teams.filter((t) => !t.archived).length],
@@ -440,6 +444,41 @@ const input = (name, label, value = "", type = "text", extra = "") =>
   `<label for="f-${name}">${label}</label><input id="f-${name}" name="${name}" type="${type}" value="${escape(value)}" ${extra}>`;
 const select = (name, label, rows, value = "", blank = "เลือก…", required = true) =>
   `<label for="f-${name}">${label}</label><select id="f-${name}" name="${name}" ${required ? "required" : ""}>${options(rows, value, blank)}</select>`;
+async function sponsorEditor(id){
+  const {data,error}=await client.rpc('fm_sponsor',{p_id:id,p_edit:true});
+  if(error)throw Error(error.code==='PGRST202'?'ติดตั้ง 015_sponsors.sql ใน Supabase ก่อน':error.message);
+  const c=data||{};
+  modal('โฆษณา · '+competitionLabel(db.competitions.find(t=>t.id===id)),
+    select('mode','รูปแบบ',[{id:'off',name:'ปิดโฆษณา'},{id:'affiliate',name:'แบนเนอร์ / Affiliate'},{id:'adsense',name:'Google AdSense'}],c.mode||'off')+
+    select('position','ตำแหน่ง',[{id:'top',name:'เหนือเนื้อหา'},{id:'bottom',name:'ใต้เนื้อหา'}],c.position||'top')+
+    '<div class="form-row">'+input('start','เริ่มแสดง (เวลาไทย)',c.start,'date')+input('end','วันสุดท้าย (เวลาไทย)',c.end,'date')+'</div>'+
+    '<small>เว้นวันว่างได้หากไม่จำกัดเวลา</small><div id="banner-fields"><label>รูปแบนเนอร์ PNG, JPG หรือ WebP ไม่เกิน 500 KB</label><input id="banner-file" type="file" accept="image/png,image/jpeg,image/webp"><img id="banner-preview" hidden alt="ตัวอย่างแบนเนอร์" style="max-width:100%;max-height:200px">'+
+    input('link','ลิงก์ปลายทาง HTTPS',c.link)+input('alt','คำอธิบายภาพ',c.alt)+'</div><div id="google-fields">'+
+    input('client','Publisher ID (ca-pub- และตัวเลข 16 หลัก)',c.client)+input('slot','Ad Slot ID',c.slot)+'</div>',
+    async form=>{
+      const cfg=Object.fromEntries(form);
+      cfg.image=c.image||'';
+      const file=$('#banner-file').files[0];
+      if(file&&cfg.mode==='affiliate')cfg.image=await readBanner(file);
+      if(cfg.start&&cfg.end&&cfg.start>cfg.end)throw Error('วันสุดท้ายต้องไม่ก่อนวันเริ่ม');
+      if(cfg.mode==='affiliate'&&(!cfg.image||!/^https:\/\/[^/\s]+/.test(cfg.link)))throw Error('เลือกรูปและระบุลิงก์ HTTPS');
+      if(cfg.mode==='adsense'&&(!/^ca-pub-\d{16}$/.test(cfg.client)||!/^\d+$/.test(cfg.slot)))throw Error('ตรวจสอบ Publisher ID และ Ad Slot ID');
+      const {error}=await client.rpc('fm_save_sponsor',{p_id:id,p_config:cfg});
+      if(error)throw error;
+    });
+  function readBanner(file){
+    if(file.size>512000||!['image/png','image/jpeg','image/webp'].includes(file.type))throw Error('กรุณาเลือกรูปที่รองรับขนาดไม่เกิน 500 KB');
+    return new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve(r.result);r.onerror=reject;r.readAsDataURL(file)});
+  }
+  const preview=$('#banner-preview'),mode=$('#f-mode');
+  if(c.image){preview.src=c.image;preview.hidden=false}
+  $('#banner-file').onchange=async e=>{
+    try{preview.src=e.target.files.length?await readBanner(e.target.files[0]):c.image||'';preview.hidden=!preview.getAttribute('src')}
+    catch(err){e.target.value='';alert(err.message)}
+  };
+  mode.onchange=()=>{$('#banner-fields').hidden=mode.value!=='affiliate';$('#google-fields').hidden=mode.value!=='adsense'};
+  mode.onchange();
+}
 async function publicLogo(blob) {
   const image=await createImageBitmap(blob);
   try {const canvas=document.createElement('canvas');const scale=Math.min(1,256/Math.max(image.width,image.height));canvas.width=Math.max(1,Math.round(image.width*scale));canvas.height=Math.max(1,Math.round(image.height*scale));canvas.getContext('2d').drawImage(image,0,0,canvas.width,canvas.height);return canvas.toDataURL('image/webp',0.85);}finally{image.close();}
@@ -1040,6 +1079,7 @@ document.addEventListener("click", (e) => {
     }
     if(a==='result'){resultEditor(id);return;}
     perform(async () => {
+      if(a==='sponsor')await sponsorEditor(id);
       if(a==='publish')await publishCompetition(id);
       if(a==='delete-match'){
         const m=db.matches.find(row=>row.id===id);

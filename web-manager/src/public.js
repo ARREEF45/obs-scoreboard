@@ -48,11 +48,14 @@ function render(){
 function paintClocks(){root.querySelectorAll('[data-clock]').forEach(n=>{const m=data?.matches.find(m=>m.id===n.dataset.clock);const clock=m?.obs_result?.clock;if(!clock){n.textContent='';return;}const t=clockText(clock,m.obs_synced_at);n.textContent=t.time+' · '+t.label;});}
 async function load(reset=false){
  const token=++generation;const id=select.value;
- if(reset){data=null;root.innerHTML='<p>กำลังโหลด…</p>';}
+ if(reset){data=null;root.innerHTML='<p>กำลังโหลด…</p>';window.showSponsor?.(null);}
  try{
    if(!id){data=null;render();return;}
    const {data:payload,error}=await client.rpc('fm_public_competition',{p_id:id});if(error)throw error;if(token!==generation)return;
    if(payload)normalizeGroupMatches(payload.matches,[payload.competition]);
+   if(reset&&payload)client.rpc('fm_sponsor',{p_id:id,p_edit:false}).then(({data:ad})=>{
+     if(select.value===id&&data?.competition.id===id)window.showSponsor?.(ad);
+   });
    data=payload;render();notice.textContent=payload?'อัปเดต '+new Date().toLocaleTimeString('th-TH'):'รายการนี้ไม่ได้เปิดเผยแล้ว';
  }catch(e){if(token!==generation)return;notice.textContent='โหลดข้อมูลไม่สำเร็จ กรุณาลองใหม่'+(e.code==='PGRST202'?' (ผู้ดูแลต้องติดตั้ง SQL สำหรับหน้าสาธารณะ)':'');}
 }
